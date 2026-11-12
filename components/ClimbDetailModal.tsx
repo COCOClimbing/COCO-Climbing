@@ -7,6 +7,7 @@ import { useTheme } from '../utils/ThemeContext';
 import PushScreen from './PushScreen';
 import { useTabBarSpace } from './BottomTabBar';
 import { FONTS, SPACING, CLIMB_TYPES, CLIMB_OUTCOMES, HOLD_COLORS, Climb } from '../utils/theme';
+import MediaThumb from './MediaThumb';
 import { GradeBadge, OutcomeBadge, HoldColorDot } from './UI';
 import { format, parseISO } from 'date-fns';
 
@@ -155,11 +156,10 @@ export default function ClimbDetailModal({ visible, climb: climbProp, onClose, o
                 <Text style={[ss.sectionLabel, { color: colors.textMuted, fontFamily: FONTS.family.regular }]}>MEDIA</Text>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false}>
                   {uris.map((uri, i) => (
-                    <Image
+                    <MediaThumb
                       key={i}
-                      source={{ uri }}
+                      uri={uri}
                       style={[ss.media, i < uris.length - 1 && { marginRight: SPACING.sm }]}
-                      resizeMode="cover"
                     />
                   ))}
                 </ScrollView>

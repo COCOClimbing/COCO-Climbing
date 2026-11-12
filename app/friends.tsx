@@ -41,6 +41,8 @@ import SwipeableComment from '../components/SwipeableComment';
 import LikesAvatarRow from '../components/LikesAvatarRow';
 import SessionCard from '../components/SessionCard';
 import ActivityCard from '../components/ActivityCard';
+import FeedVideo from '../components/FeedVideo';
+import { isVideoUri } from '../utils/media';
 import { formatRelativeDate } from '../utils/formatRelativeDate';
 import { format } from 'date-fns';
 import {
@@ -113,7 +115,15 @@ const PHOTO_HEIGHT = 220;
 // Posts at the top of the feed whose photos download before it's shown.
 const PRELOAD_POSTS = 5;
 
-function NaturalPhoto({ uri, initialWidth, onPress, viewRef }: { uri: string; initialWidth?: number; onPress: () => void; viewRef?: (el: View | null) => void }) {
+// Videos in the strip get the autoplaying FeedVideo tile instead
+function NaturalPhoto(props: { uri: string; initialWidth?: number; onPress: () => void; viewRef?: (el: View | null) => void; suspended?: boolean }) {
+  if (isVideoUri(props.uri)) {
+    return <FeedVideo uri={props.uri} height={PHOTO_HEIGHT} onPress={props.onPress} viewRef={props.viewRef} suspended={props.suspended} />;
+  }
+  return <NaturalPhotoImage {...props} />;
+}
+
+function NaturalPhotoImage({ uri, initialWidth, onPress, viewRef }: { uri: string; initialWidth?: number; onPress: () => void; viewRef?: (el: View | null) => void }) {
   const [imgWidth, setImgWidth] = useState<number | null>(initialWidth ?? null);
   const [failed, setFailed] = useState(false);
 
@@ -1361,8 +1371,9 @@ export default function FriendsScreen() {
       // immediately. The first few posts' photos are downloaded too, so they
       // appear with the feed instead of one by one; the rest just get sizes
       // and download in the background.
-      const topUris = [...new Set(deduped.slice(0, PRELOAD_POSTS).flatMap(e => e.sessionPhotos ?? []))];
-      const restUris = [...new Set(deduped.slice(PRELOAD_POSTS).flatMap(e => e.sessionPhotos ?? []))].filter(u => !topUris.includes(u));
+      // Videos aren't images; FeedVideo loads its own
+      const topUris = [...new Set(deduped.slice(0, PRELOAD_POSTS).flatMap(e => e.sessionPhotos ?? []))].filter(u => !isVideoUri(u));
+      const restUris = [...new Set(deduped.slice(PRELOAD_POSTS).flatMap(e => e.sessionPhotos ?? []))].filter(u => !topUris.includes(u) && !isVideoUri(u));
       const widthCache: Record<string, number> = {};
       restUris.forEach(uri => { Image.prefetch(uri).catch(() => {}); });
       // Likes and comments load alongside the photos, so each post shows
@@ -2098,9 +2109,9 @@ export default function FriendsScreen() {
               style={styles.photoStrip}
               contentContainerStyle={styles.photoStripContent}
             >
-              <PhotoGroup uris={stripPhotos}>
+              <PhotoGroup uris={stripPhotos.filter(u => !isVideoUri(u))}>
               {stripPhotos.map((uri, i) => (
-                <NaturalPhoto key={i} uri={uri} initialWidth={entry.photoWidths?.[uri]} viewRef={registerPhoto(uri)} onPress={() => { setViewerPhotos(stripPhotos); setViewerIndex(i); setViewerVisible(true); }} />
+                <NaturalPhoto key={i} uri={uri} suspended={viewerVisible} initialWidth={entry.photoWidths?.[uri]} viewRef={registerPhoto(uri)} onPress={() => { setViewerPhotos(stripPhotos); setViewerIndex(i); setViewerVisible(true); }} />
               ))}
               </PhotoGroup>
             </ScrollView></TabSwipeGuard>
@@ -2186,9 +2197,9 @@ export default function FriendsScreen() {
                     style={styles.photoStrip}
                     contentContainerStyle={styles.photoStripContent}
                   >
-                    <PhotoGroup uris={entry.sessionPhotos}>
+                    <PhotoGroup uris={entry.sessionPhotos.filter(u => !isVideoUri(u))}>
                     {entry.sessionPhotos.map((uri, i) => (
-                      <NaturalPhoto key={i} uri={uri} initialWidth={entry.photoWidths?.[uri]} viewRef={registerPhoto(uri)} onPress={() => { setViewerPhotos(entry.sessionPhotos!); setViewerIndex(i); setViewerVisible(true); }} />
+                      <NaturalPhoto key={i} uri={uri} suspended={viewerVisible} initialWidth={entry.photoWidths?.[uri]} viewRef={registerPhoto(uri)} onPress={() => { setViewerPhotos(entry.sessionPhotos!); setViewerIndex(i); setViewerVisible(true); }} />
                     ))}
                     </PhotoGroup>
                   </ScrollView></TabSwipeGuard>

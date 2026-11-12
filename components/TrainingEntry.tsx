@@ -2,6 +2,7 @@ import React, { useContext, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Image } from 'react-native';
 import { format, parseISO } from 'date-fns';
 import { FONTS, SPACING, Climb, CLIMB_TYPES } from '../utils/theme';
+import MediaThumb from './MediaThumb';
 import { useTheme } from '../utils/ThemeContext';
 import PhotoViewer, { usePhotoOrigins, PhotoClipContext } from './PhotoViewer';
 import { GradeBadge } from './UI';
@@ -108,7 +109,7 @@ export function MediaBox({ uris, types }: { uris: string[]; types?: ('photo' | '
             disabled={!isPhoto(i)}
             onPress={() => setViewerIndex(photos.indexOf(uri))}
           >
-            <Image ref={register(uri)} source={{ uri }} style={styles.media} resizeMode="cover" />
+            <MediaThumb viewRef={register(uri)} uri={uri} style={styles.media} />
           </TouchableOpacity>
         ))}
       </ScrollView></TabSwipeGuard>
