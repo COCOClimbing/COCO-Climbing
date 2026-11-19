@@ -13,7 +13,7 @@ import {
   Share,
   Animated,
 } from 'react-native';
-import GradeChart from '../components/GradeChart';
+import GradeChart, { GradePoint } from '../components/GradeChart';
 import * as ImagePicker from 'expo-image-picker';
 import ImageCropPicker from 'react-native-image-crop-picker';
 import { useTheme } from '../utils/ThemeContext';
@@ -27,14 +27,16 @@ import { supabase } from '../utils/supabase';
 import { getFriendCounts, getFollowing, getFollowers, FriendProfile } from '../utils/friendsApi';
 import { FONTS, SPACING, Climb, convertGrade, GRADE_DIFFICULTY } from '../utils/theme';
 import { isTrainingClimb } from '../utils/sessionHelpers';
-import { gradeToNum, isCustomGrade } from '../utils/gradeUtils';
-import { getAllClimbs, getAllSessions, getValidActiveSessionId, getPreferredDisplayGrades, savePreferredDisplayGrades } from '../utils/storage';
+import { gradeScore, isCustomGrade, Discipline, topScoresAverage, CHART_STYLES, ChartStyle, ChartStyleSeries, chartStyleOf, chartStyleCounts, chartStylesWithData } from '../utils/gradeUtils';
+import { getAllClimbs, getAllSessions, getValidActiveSessionId, getPreferredDisplayGrades, savePreferredDisplayGrades, requestSessionsCalendar } from '../utils/storage';
 import { getMyGalleryPhotos } from '../utils/gallery';
 import { useTabSwipe } from '../utils/useTabSwipe';
 import UnderlineTabs, { UnderlineTab } from '../components/UnderlineTabs';
 import PhotoGallery from '../components/PhotoGallery';
 import PushScreen from '../components/PushScreen';
 import EditProfileModal from '../components/EditProfileModal';
+import { StreakChip } from '../components/StreakBadge';
+import { computeStreak, activeSessionDates, StreakInfo, MIN_STREAK_WEEKS } from '../utils/streaks';
 
 
 type ProfileTab = 'progress' | 'gallery';
@@ -60,6 +62,7 @@ export default function AccountScreen() {
   const [followersList, setFollowersList] = useState<FriendProfile[]>([]);
   const [followListLoading, setFollowListLoading] = useState(false);
   const [climbStats, setClimbStats] = useState<ClimbStatsData | null>(null); // defined below component
+  const [streak, setStreak] = useState<StreakInfo | null>(null);
   const [pendingAvatarUri, setPendingAvatarUri] = useState<string | null>(null);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [syncing, setSyncing] = useState(false);
@@ -118,6 +121,9 @@ export default function AccountScreen() {
     // it's ended. getValidActiveSessionId also auto-ends one idle for 1.5 hours.
     const activeId = await getValidActiveSessionId();
     const [allClimbs, allSessions] = await Promise.all([getAllClimbs(), getAllSessions()]);
+    // Streaks count the session in progress too, once it has an entry
+    const dates = activeSessionDates(allSessions, allClimbs);
+    setStreak(computeStreak(dates));
     const climbs = activeId ? allClimbs.filter(c => c.sessionId !== activeId) : allClimbs;
     const sessions = activeId ? allSessions.filter(s => s.id !== activeId) : allSessions;
     const now = new Date();
@@ -155,18 +161,20 @@ export default function AccountScreen() {
       return { label, grade: best?.converted ?? null, gradeSystem: preferredSys };
     });
 
-    const sysCounts: Record<string, number> = {};
-    sends.filter(c => !isCustomGrade(c.gradeSystem)).forEach(c => { sysCounts[c.gradeSystem] = (sysCounts[c.gradeSystem] || 0) + 1; });
-    const dominantSys = Object.entries(sysCounts).sort((a, b) => b[1] - a[1])[0]?.[0] ?? 'v-scale';
-
-    // Every session, oldest first; the chart's range toggle picks the window
+    // Avg of each session's 3 hardest sends, one series per climb type;
+    // every session, oldest first.
     const recentSessions = [...sessions].sort((a, b) => a.date.localeCompare(b.date));
-    const sessionPoints = recentSessions.map(s => {
-      const sessionSends = sends.filter(c => c.sessionId === s.id && c.gradeSystem === dominantSys);
-      if (sessionSends.length === 0) return null;
-      const avg = sessionSends.reduce((sum, c) => sum + gradeToNum(c.grade, dominantSys), 0) / sessionSends.length;
+    const styleCounts = chartStyleCounts(sends.map(c => ({ type: c.type, system: c.gradeSystem })));
+    const pointsFor = (style: ChartStyle) => recentSessions.map(s => {
+      const scores = sends
+        .filter(c => c.sessionId === s.id && chartStyleOf(c.type, c.gradeSystem) === style)
+        .map(c => gradeScore(c.grade, c.gradeSystem))
+        .filter(v => v >= 0);
+      if (scores.length === 0) return null;
+      const avg = topScoresAverage(scores);
       return { date: s.date.slice(0, 10), avg };
-    }).filter(Boolean) as { date: string; avg: number }[];
+    }).filter(Boolean) as GradePoint[];
+    const chartSeries: ChartStyleSeries<GradePoint> = Object.fromEntries(CHART_STYLES.map(st => [st.id, pointsFor(st.id)]));
 
     setClimbStats({
       thisMonthClimbs: thisMonthClimbs.length,
@@ -176,8 +184,9 @@ export default function AccountScreen() {
       totalClimbs: climbsOnly.length,
       totalSends: sends.length,
       hardestByType,
-      sessionPoints,
-      dominantSys,
+      chartSeries,
+      styleCounts,
+      chartLabelSys: { boulder: boulderSys, rope: ropeSys },
     });
   }
 
@@ -369,6 +378,13 @@ export default function AccountScreen() {
           <Text style={[styles.profileBio, { color: colors.textPrimary }]}>{bio}</Text>
         ) : null}
 
+        {/* Streak: its own row between the bio and the counts, same as friends' profiles */}
+        {streak && streak.current >= MIN_STREAK_WEEKS && (
+          <View style={styles.streakItem}>
+            <StreakChip weeks={streak.current} colors={colors} onPress={() => { requestSessionsCalendar(); navigate('sessions'); }} />
+          </View>
+        )}
+
         {/* Follow counts, then Edit Profile / Invite Friends side by side */}
         <View style={styles.profileBottom}>
           <View style={styles.countsRow}>
@@ -439,7 +455,8 @@ export default function AccountScreen() {
                 <Text style={[styles.avatarModalBtnText, { color: colors.textSecondary }]}>Choose Different</Text>
               </TouchableOpacity>
               <TouchableOpacity
-                onPress={handleConfirmAvatar}
+                // Not onPress={handleConfirmAvatar}: that passes the tap event in as the photo uri
+                onPress={() => handleConfirmAvatar()}
                 style={[styles.avatarModalBtn, styles.avatarModalBtnPrimary, { backgroundColor: colors.accent }]}
                 activeOpacity={0.7}
                 disabled={uploadingAvatar}
@@ -711,14 +728,16 @@ interface ClimbStatsData {
   totalClimbs: number;
   totalSends: number;
   hardestByType: HardestByType[];
-  sessionPoints: { date: string; avg: number }[];
-  dominantSys: string;
+  chartSeries: ChartStyleSeries<GradePoint>;
+  styleCounts: Partial<Record<ChartStyle, number>>;
+  chartLabelSys: Record<Discipline, string>;
 }
 
 // part "month" is the Last 30 Days block above the profile's toggle; part
 // "progress" is everything shown under its Progress tab.
 function ClimbStatsSection({ stats, colors, part }: { stats: ClimbStatsData; colors: any; part: 'month' | 'progress' }) {
-  const { thisMonthClimbs, thisMonthSessions, thisMonthSends, totalSessions, totalClimbs, totalSends, hardestByType, sessionPoints, dominantSys } = stats;
+  const { thisMonthClimbs, thisMonthSessions, thisMonthSends, totalSessions, totalClimbs, totalSends, hardestByType, chartSeries, styleCounts, chartLabelSys } = stats;
+  const showChart = chartStylesWithData(chartSeries).length > 0;
 
   if (part === 'month') return (
     <View style={[statStyles.wrapper, { marginBottom: SPACING.md }]}>
@@ -744,18 +763,22 @@ function ClimbStatsSection({ stats, colors, part }: { stats: ClimbStatsData; col
   return (
     <View style={[statStyles.wrapper, { marginTop: SPACING.lg }]}>
       {/* Avg Grade Per Session line chart */}
-      {sessionPoints.length >= 2 && (
-        <>
-          <View style={statStyles.sectionLabelRow}>
-            <Text style={[statStyles.sectionLabel, { color: colors.textPrimary }]}>AVG GRADE SENT PER SESSION</Text>
-          </View>
-          <GradeChart pts={sessionPoints} dominantSys={dominantSys} colors={colors} />
-        </>
+      {showChart && (
+        <View style={statStyles.sectionLabelRow}>
+          <GradeChart
+            title="TOP 3 SENDS AVG"
+            titleStyle={statStyles.sectionLabel}
+            series={chartSeries}
+            counts={styleCounts}
+            labelSys={chartLabelSys}
+            colors={colors}
+          />
+        </View>
       )}
 
       {/* Hardest All Time */}
       <>
-        {sessionPoints.length >= 2 && <View style={[statStyles.divider, { backgroundColor: colors.border }]} />}
+        {showChart && <View style={[statStyles.divider, { backgroundColor: colors.border }]} />}
         <View style={statStyles.sectionLabelRow}>
           <Text style={[statStyles.sectionLabel, { color: colors.textPrimary }]}>HARDEST SENDS</Text>
         </View>
@@ -1004,6 +1027,9 @@ const styles = StyleSheet.create({
   countsRow: {
     flexDirection: 'row',
     gap: SPACING.xl,
+  },
+  streakItem: {
+    alignSelf: 'flex-start',
   },
   countItem: {
     alignItems: 'flex-start',

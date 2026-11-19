@@ -1,6 +1,6 @@
 import { Image as CompressorImage, Video as CompressorVideo } from 'react-native-compressor';
 import * as ImagePicker from 'expo-image-picker';
-import { Alert } from 'react-native';
+import { Alert, Image } from 'react-native';
 import * as FileSystem from 'expo-file-system/legacy';
 
 // ─── Picking photos and videos ───────────────────────────────────────────────
@@ -43,6 +43,24 @@ export function uploadExt(type: 'photo' | 'video'): string {
 
 const WORKER_URL = 'https://coco-media.jacksonwalti.workers.dev';
 
+// True if the file exists, isn't empty, and decodes as an image. The
+// compressor raises a native exception (not a JS error, so try/catch can't
+// stop it) on files it can't open, which closes the whole app — Sentry
+// REACT-NATIVE-W. Checking first keeps those files away from it.
+async function canOpenImage(uri: string): Promise<boolean> {
+  try {
+    if (uri.startsWith('file://') || uri.startsWith('/')) {
+      const info: any = await FileSystem.getInfoAsync(uri);
+      if (!info.exists || !info.size) return false;
+    }
+    return await new Promise<boolean>(resolve => {
+      Image.getSize(uri, (w, h) => resolve(w > 0 && h > 0), () => resolve(false));
+    });
+  } catch {
+    return false;
+  }
+}
+
 // Shrinks a photo to the same size the log-climb and session screens upload
 // (1080px, 60% quality), and a video to about 720p — a 30s clip comes out
 // around 5-10 MB instead of 30+. Full-size media is several MB and loads
@@ -56,6 +74,7 @@ export async function shrinkPhotoForUpload(uri: string, type: 'photo' | 'video')
       return uri;
     }
   }
+  if (!(await canOpenImage(uri))) return uri;
   try {
     return await CompressorImage.compress(uri, { quality: 0.6, maxWidth: 1080, maxHeight: 1080 });
   } catch {

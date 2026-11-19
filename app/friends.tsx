@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { sessionStreakMap, computeStreak, MIN_STREAK_WEEKS } from '../utils/streaks';
+import { StreakChip, StreakBanner } from '../components/StreakBadge';
 import {
   View,
   Text,
@@ -29,8 +31,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNav } from '../utils/NavigationContext';
 import { useAuth } from '../utils/AuthContext';
 import { FONTS, SPACING, CLIMB_TYPES, getGradeDifficulty, convertGrade } from '../utils/theme';
-import { gradeToNum, isCustomGrade } from '../utils/gradeUtils';
-import GradeChart from '../components/GradeChart';
+import { gradeScore, isCustomGrade, topScoresAverage, CHART_STYLES, ChartStyle, ChartStyleSeries, chartStyleOf, chartStyleCounts, chartStylesWithData } from '../utils/gradeUtils';
+import GradeChart, { GradePoint } from '../components/GradeChart';
 import { Ionicons } from '@expo/vector-icons';
 import { getAllSessions, getAllClimbs, getActiveSessionId, getPreferredDisplayGrades, setFeedRefreshCallback } from '../utils/storage';
 import { isDeadMediaUrl } from '../utils/cloudSync';
@@ -67,6 +69,8 @@ import {
   getFriendshipStatus,
   getTaggedSessions,
   getFriendCounts,
+  isFollowedBy,
+  removeFollower,
   getSessionLikes,
   likeSession,
   unlikeSession,
@@ -78,11 +82,14 @@ import {
   unlikeComment,
   SessionSummary,
   getFriendSessionSummaries,
+  getSessionStreaks,
+  getWeekStreak,
   getProfileById,
   getOpenSessionIds,
   finishedSessions,
 } from '../utils/friendsApi';
 import { blockUser, unblockUser, getBlockedUserIds, getBlockedByUserIds, reportContent } from '../utils/moderationApi';
+import ShakaIcon from '../components/ShakaIcon';
 import { supabase } from '../utils/supabase';
 import { sendLikeNotification, sendCommentNotification, sendFollowRequestNotification, sendNewFollowerNotification, sendFollowRequestAcceptedNotification, sendCommentLikeNotification } from '../utils/notifications';
 import PhotoViewer, { usePhotoOrigins, PhotoClipContext } from '../components/PhotoViewer';
@@ -208,6 +215,7 @@ function FriendDetailView({
   const [loadingClimbs, setLoadingClimbs] = useState(true);
   const [friendStatus, setFriendStatus] = useState<'none' | 'pending_sent' | 'pending_received' | 'accepted'>('none');
   const [friendStatusLoaded, setFriendStatusLoaded] = useState(false);
+  const [followsYou, setFollowsYou] = useState(false);
   const [friendActionLoading, setFriendActionLoading] = useState(false);
   const [listSheetOpen, setListSheetOpen] = useState(false);
   const [listSheetTab, setListSheetTab] = useState<'following' | 'followers'>('following');
@@ -220,6 +228,15 @@ function FriendDetailView({
   if (listSheetProfile) lastListProfile.current = listSheetProfile;
   const shownListProfile = listSheetProfile ?? lastListProfile.current;
   const [ownDays, setOwnDays] = useState<DaySession[]>([]);
+  const [ownStreaks, setOwnStreaks] = useState<Record<string, number>>({});
+  // Current weekly streak for the header chip (local for you, from the server for others)
+  const [profileStreak, setProfileStreak] = useState(0);
+  useEffect(() => {
+    if (isSelf) return;
+    let cancelled = false;
+    getWeekStreak(friend.id).then(n => { if (!cancelled) setProfileStreak(n); });
+    return () => { cancelled = true; };
+  }, [friend.id, isSelf]);
   const [friendSessions, setFriendSessions] = useState<SessionSummary[]>([]);
   const [loadingSessions, setLoadingSessions] = useState(true);
   // Starts at 30 days so the list covers everything in "Last 30 days"
@@ -279,8 +296,90 @@ function FriendDetailView({
 
   async function loadFriendStatus() {
     if (!user) return;
-    try { setFriendStatus(await getFriendshipStatus(user.id, friend.id)); } catch {}
+    try {
+      const [status, followsMe] = await Promise.all([
+        getFriendshipStatus(user.id, friend.id),
+        isFollowedBy(user.id, friend.id),
+      ]);
+      setFriendStatus(status);
+      setFollowsYou(followsMe);
+    } catch {}
     setFriendStatusLoaded(true);
+  }
+
+  // ⋯ menu on someone else's profile: remove follower (only if they follow
+  // you), block/unblock, report.
+  function openProfileMenu() {
+    if (!user) return;
+    const buttons: any[] = [];
+    if (followsYou) {
+      buttons.push({
+        text: 'Remove from your followers',
+        onPress: () => Alert.alert(
+          `Remove ${friend.name}?`,
+          "They won't be notified. Your sessions will stop showing in their feed.",
+          [
+            { text: 'Cancel', style: 'cancel' },
+            {
+              text: 'Remove', style: 'destructive', onPress: async () => {
+                try {
+                  await removeFollower(user.id, friend.id);
+                  setFollowsYou(false);
+                  loadCounts();
+                } catch {
+                  Alert.alert('Error', 'Could not remove follower. Please try again.');
+                }
+              },
+            },
+          ],
+        ),
+      });
+    }
+    if (isBlocked) {
+      if (onUnblock) buttons.push({
+        text: 'Unblock',
+        onPress: () => Alert.alert(
+          `Unblock ${friend.name}?`,
+          'They will be able to follow you and appear in search again.',
+          [
+            { text: 'Cancel', style: 'cancel' },
+            { text: 'Unblock', onPress: () => onUnblock(friend.id) },
+          ],
+        ),
+      });
+    } else if (onBlock) {
+      buttons.push({
+        text: 'Block', style: 'destructive',
+        onPress: () => Alert.alert(
+          `Block ${friend.name}?`,
+          "They won't appear in your feed.",
+          [
+            { text: 'Cancel', style: 'cancel' },
+            { text: 'Block', style: 'destructive', onPress: () => onBlock(friend.id) },
+          ],
+        ),
+      });
+    }
+    buttons.push({
+      text: 'Report', style: 'destructive',
+      onPress: () => Alert.alert(
+        `Report ${friend.name}`,
+        'Why are you reporting this account?',
+        ['Spam', 'Inappropriate Content', 'Harassment', 'Impersonation'].map(reason => ({
+          text: reason,
+          onPress: async () => {
+            try {
+              await reportContent(user.id, friend.id, 'user', friend.id, reason);
+              Alert.alert('Report Submitted', 'Thank you. We review all reports within 24 hours.');
+            } catch {
+              Alert.alert('Error', 'Could not submit report. Please try again.');
+            }
+          },
+        })).concat([{ text: 'Cancel', style: 'cancel' } as any]),
+      ),
+    });
+    buttons.push({ text: 'Cancel', style: 'cancel' });
+    Alert.alert(friend.name, undefined, buttons);
   }
 
   async function loadSessions(days: number = sessionsDaysLoaded, showLoading: boolean = true): Promise<number> {
@@ -294,6 +393,9 @@ function FriendDetailView({
         daysAgo.setDate(daysAgo.getDate() - days);
         const cutoff = daysAgo.toISOString().slice(0, 10);
         const sessionIdsWithClimbs = new Set(allClimbs.map(c => c.sessionId));
+        // From every session, not just the loaded window, so early streak weeks still count
+        setOwnStreaks(sessionStreakMap(sessions.filter(s => sessionIdsWithClimbs.has(s.id))));
+        setProfileStreak(computeStreak(sessions.filter(s => sessionIdsWithClimbs.has(s.id)).map(s => s.date)).current);
         const result: DaySession[] = sessions
           .filter(s => s.id !== activeId && sessionIdsWithClimbs.has(s.id) && s.date >= cutoff)
           .map(s => ({
@@ -443,7 +545,8 @@ function FriendDetailView({
   const hardestByType = GRADED_TYPES.map(({ id, label }) => {
     const typeSends = allSends.filter(c => c.type === id && c.grade && c.grade_system && !isCustomGrade(c.grade_system));
     if (typeSends.length === 0) return { label, grade: null };
-    const sys = id === 'boulder' || id === 'board' ? 'v-scale' : 'yds';
+    // In the viewer's preferred system, like the chart
+    const sys = id === 'boulder' || id === 'board' ? preferredBoulder : preferredRope;
     const best = [...typeSends].sort((a, b) => {
       const da = getGradeDifficulty(a.grade, a.grade_system);
       const db = getGradeDifficulty(b.grade, b.grade_system);
@@ -452,11 +555,9 @@ function FriendDetailView({
     return { label, grade: convertGrade(best.grade, best.grade_system, sys) };
   });
 
-  // Avg grade sent per session (every session; the chart picks the range), as on your own profile:
-  // only sends in the grade system they use most, so averages are comparable.
-  const sysCounts: Record<string, number> = {};
-  allSends.filter(c => c.grade_system && !isCustomGrade(c.grade_system)).forEach(c => { sysCounts[c.grade_system] = (sysCounts[c.grade_system] || 0) + 1; });
-  const dominantSys = Object.entries(sysCounts).sort((a, b) => b[1] - a[1])[0]?.[0] ?? 'v-scale';
+  // Avg of each session's 3 hardest sends (every session), one series per
+  // climb type, as on your own profile.
+  const styleCounts = chartStyleCounts(allSends.map(c => ({ type: c.type, system: c.grade_system })));
   const sessionDates = new Map<string, string>();
   countedClimbs.forEach(c => {
     if (!c.session_id) return;
@@ -464,15 +565,20 @@ function FriendDetailView({
     const prev = sessionDates.get(c.session_id);
     if (!prev || d < prev) sessionDates.set(c.session_id, d);
   });
-  const sessionPoints = [...sessionDates.entries()]
-    .sort((a, b) => a[1].localeCompare(b[1]))
+  const orderedSessions = [...sessionDates.entries()].sort((a, b) => a[1].localeCompare(b[1]));
+  const pointsFor = (style: ChartStyle) => orderedSessions
     .map(([sessionId, date]) => {
-      const sessionSends = allSends.filter(c => c.session_id === sessionId && c.grade_system === dominantSys);
-      if (sessionSends.length === 0) return null;
-      const avg = sessionSends.reduce((sum, c) => sum + gradeToNum(c.grade, dominantSys), 0) / sessionSends.length;
+      const scores = allSends
+        .filter(c => c.session_id === sessionId && chartStyleOf(c.type, c.grade_system) === style)
+        .map(c => gradeScore(c.grade, c.grade_system))
+        .filter(v => v >= 0);
+      if (scores.length === 0) return null;
+      const avg = topScoresAverage(scores);
       return { date: date.slice(0, 10), avg };
     })
-    .filter(Boolean) as { date: string; avg: number }[];
+    .filter(Boolean) as GradePoint[];
+  const chartSeries: ChartStyleSeries<GradePoint> = Object.fromEntries(CHART_STYLES.map(st => [st.id, pointsFor(st.id)]));
+  const showChart = chartStylesWithData(chartSeries).length > 0;
 
   const friendBtnLabel = friendStatus === 'accepted' ? 'Following'
     : friendStatus === 'pending_sent' ? 'Requested'
@@ -514,29 +620,9 @@ function FriendDetailView({
             <View style={detailStyles.profileInfo}>
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
                 <Text style={[detailStyles.profileName, { color: colors.textPrimary, flex: 1 }]} numberOfLines={1}>{friend.name}</Text>
-                {user && user.id !== friend.id && (onBlock || onUnblock) && (
+                {user && user.id !== friend.id && (
                   <TouchableOpacity
-                    onPress={() => {
-                      if (isBlocked) {
-                        Alert.alert(
-                          `Unblock ${friend.name}?`,
-                          'They will be able to follow you and appear in search again.',
-                          [
-                            { text: 'Cancel', style: 'cancel' },
-                            { text: 'Unblock', onPress: () => onUnblock?.(friend.id) },
-                          ],
-                        );
-                      } else {
-                        Alert.alert(
-                          `Block ${friend.name}?`,
-                          "They won't appear in your feed.",
-                          [
-                            { text: 'Cancel', style: 'cancel' },
-                            { text: 'Block', style: 'destructive', onPress: () => onBlock?.(friend.id) },
-                          ],
-                        );
-                      }
-                    }}
+                    onPress={openProfileMenu}
                     activeOpacity={0.7}
                     hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                   >
@@ -550,6 +636,13 @@ function FriendDetailView({
           </View>
 
           {bio ? <Text style={[detailStyles.profileBio, { color: colors.textSecondary }]}>{bio}</Text> : null}
+
+          {/* Streak: its own row between the bio and the counts, same as your own profile */}
+          {profileStreak >= MIN_STREAK_WEEKS && !isLocked && (
+            <View style={{ alignSelf: 'flex-start' }}>
+              <StreakChip weeks={profileStreak} colors={colors} />
+            </View>
+          )}
 
           {/* Following / Followers + friend action button */}
           <View style={detailStyles.profileBottom}>
@@ -629,10 +722,16 @@ function FriendDetailView({
           ) : profileTab === 'progress' ? (
           <View style={[detailStyles.statsWrapper, { marginTop: SPACING.lg }]}>
             {/* ── Avg grade per session ── */}
-            {sessionPoints.length >= 2 && (
+            {showChart && (
               <>
-                <Text style={[detailStyles.sectionLabel, { color: colors.textPrimary }]}>AVG GRADE SENT PER SESSION</Text>
-                <GradeChart pts={sessionPoints} dominantSys={dominantSys} colors={colors} />
+                <GradeChart
+                  title="TOP 3 SENDS AVG"
+                  titleStyle={detailStyles.sectionLabel}
+                  series={chartSeries}
+                  counts={styleCounts}
+                  labelSys={{ boulder: preferredBoulder, rope: preferredRope }}
+                  colors={colors}
+                />
                 <View style={[detailStyles.divider, { backgroundColor: colors.border }]} />
               </>
             )}
@@ -678,6 +777,7 @@ function FriendDetailView({
                     <SessionCard
                       key={day.sessionId}
                       day={day}
+                      streakWeeks={ownStreaks[day.sessionId]}
                       colors={colors}
                       currentUserId={user?.id}
                       myAvatar={myAvatar}
@@ -987,6 +1087,11 @@ export default function FriendsScreen() {
   // Tapping Activity tab while already on it returns to main feed
   useEffect(() => {
     if (tabResetCount['friends']) {
+      // Already on the main feed: jump back to the top instead.
+      if (!viewingFriend && !viewingSession) {
+        feedScrollRef.current?.scrollTo({ y: 0, animated: true });
+        return;
+      }
       setViewingFriend(null);
       setViewingSession(null);
       // This abandons any open profile without going through onBack, so clear
@@ -1038,9 +1143,15 @@ export default function FriendsScreen() {
     });
   }, [screen]);
 
+  // Coming back to Activity: refresh in place when posts are already showing.
+  // A spinner here swapped out the feed and slid it back in on every visit.
+  // The first load, and a different account signing in, still get the spinner.
+  const feedUserRef = useRef<string | null>(null);
   useEffect(() => {
     if (!user || screen !== 'friends') return;
-    loadFeed();
+    const sameUser = feedUserRef.current === user.id;
+    feedUserRef.current = user.id;
+    loadFeed(undefined, !(sameUser && activityFeed.length > 0));
     loadRequests();
   }, [user?.id, screen]);
 
@@ -1378,7 +1489,7 @@ export default function FriendsScreen() {
       restUris.forEach(uri => { Image.prefetch(uri).catch(() => {}); });
       // Likes and comments load alongside the photos, so each post shows
       // up complete instead of its buttons and counts filling in afterward.
-      const [, , social] = await Promise.all([
+      const [, , social, streaks] = await Promise.all([
         // Capped so a slow connection can't hold the whole feed back.
         Promise.race([
           preloadPhotos(topUris, PHOTO_HEIGHT).then(w => { Object.assign(widthCache, w); }),
@@ -1398,11 +1509,13 @@ export default function FriendsScreen() {
             return { key: `sid-${e.sessionId}`, likes, comments };
           })
         ),
+        getSessionStreaks(deduped.map(e => e.sessionId).filter((id): id is string => !!id)),
       ]);
       const commentIds = social.flatMap(x => x.comments.map(c => c.id));
       const commentLikes = commentIds.length > 0 ? await getCommentLikes(commentIds).catch(() => ({})) : {};
       const dedupedWithWidths = deduped.map(e => ({
         ...e,
+        streakWeeks: e.sessionId ? streaks[e.sessionId] : undefined,
         photoWidths: e.sessionPhotos ? Object.fromEntries(e.sessionPhotos.filter(u => widthCache[u]).map(u => [u, widthCache[u]])) : undefined,
       }));
       // Set together so the feed renders once, complete.
@@ -2183,11 +2296,16 @@ export default function FriendsScreen() {
             return (
               <View
                 key={sessionKey}
-                style={[styles.activityCard, { borderBottomColor: colors.bgElevated }]}
+                style={[styles.activityCard, { borderBottomColor: colors.divider }]}
                 onLayout={e => { cardOffsets.current[sessionKey] = e.nativeEvent.layout.y; }}
               >
 
                 {renderPostTop(entry, false)}
+
+                {/* Streak milestone: first session of a week that extended a 2+ week streak */}
+                {entry.streakWeeks ? (
+                  <StreakBanner weeks={entry.streakWeeks} name={entry.friend.name ?? ''} isSelf={entry.friend.id === user?.id} colors={colors} />
+                ) : null}
 
                 {/* ── Photo strip ── */}
                 {entry.sessionPhotos && entry.sessionPhotos.length > 0 && (
@@ -2246,11 +2364,7 @@ export default function FriendsScreen() {
                           activeOpacity={0.7}
                           onPress={() => entry.sessionId && handleLike(sessionKey, entry.sessionId)}
                         >
-                          <Ionicons
-                            name={liked ? 'thumbs-up' : 'thumbs-up-outline'}
-                            size={24}
-                            color={liked ? colors.accent : colors.textPrimary}
-                          />
+                          <ShakaIcon size={26} color={colors.textPrimary} fillColor={liked ? colors.accent : undefined} />
                         </TouchableOpacity>
                         <TouchableOpacity
                           style={styles.cardActionBtn}

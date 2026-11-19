@@ -1,4 +1,5 @@
-import React, { useState, useCallback, useEffect, useRef } from 'react';
+import React, { useState, useCallback, useEffect, useRef, useMemo } from 'react';
+import { sessionStreakMap, streakBandWeeks } from '../utils/streaks';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, TextInput, TextInputProps, Modal, Alert, Dimensions, Image, KeyboardAvoidingView, Platform, Keyboard, KeyboardEvent, Animated, Easing, ActivityIndicator } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import * as FileSystem from 'expo-file-system/legacy';
@@ -16,7 +17,7 @@ import {
   getAllSessions, getAllClimbs, deleteSession, deleteClimb,
   getOrCreateSessionForDate, createNewSession, saveSession, saveClimb,
   getTodayISO, setActiveSessionId, getActiveSessionId, endSession,
-  setSessionsRefreshCallback, cleanupEmptySessions, restoreActiveSession, isInitialSyncSettled,
+  setSessionsRefreshCallback, setSessionsScrollTopCallback, cleanupEmptySessions, restoreActiveSession, isInitialSyncSettled,
   triggerFeedRefresh, triggerStatsRefresh,
 } from '../utils/storage';
 import FriendPicker from '../components/FriendPicker';
@@ -99,15 +100,21 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
     if (screen !== 'sessions') setSelectedDay(null);
   }, [screen]);
 
+  const [days, setDays] = useState<DaySession[]>(_cachedDays);
+  // Open a session someone navigated to (e.g. from a notification) once it's in
+  // the list. Declared after `days` — above it, `days` was undefined in the deps,
+  // so this never re-ran when the sessions finished loading.
   useEffect(() => {
     if (!navPendingSessionId) return;
-    const target = days.find(d => d.sessionId === navPendingSessionId);
+    // The active session is its own card at the top, so it needn't be in the
+    // list yet (an empty one may never be) — e.g. the header's + button.
+    const target = navPendingSessionId === getActiveSessionId()
+      || days.find(d => d.sessionId === navPendingSessionId);
     if (target) {
       revealSession(navPendingSessionId);
       clearPendingSessionId();
     }
   }, [navPendingSessionId, days]);
-  const [days, setDays] = useState<DaySession[]>(_cachedDays);
   // The list stays hidden (spinner) until the first load has the top cards'
   // photos and likes/comments ready, then eases up all at once like the
   // Activity feed.
@@ -303,9 +310,26 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
     return () => setSessionsRefreshCallback(null);
   }, [load]);
 
+  // Tapping the already-selected Sessions tab jumps the list back to the top.
+  useEffect(() => {
+    setSessionsScrollTopCallback(() => sessionsScrollRef.current?.scrollTo({ y: 0, animated: true }));
+    return () => setSessionsScrollTopCallback(null);
+  }, []);
+
   const activeSessionId = getActiveSessionId();
   const activeSession = activeSessionId ? (days.find(d => d.sessionId === activeSessionId) ?? null) : null;
   const listDays = days.filter(d => d.sessionId !== activeSessionId);
+  // Calendar streak bands: weeks in a run of 2+, counting sessions with entries
+  const streakWeeks = useMemo(
+    () => streakBandWeeks(days.filter(d => d.climbs.length > 0).map(d => d.date)),
+    [days],
+  );
+
+  // Streak banners: one per 2+ week streak, on the first session of its last week
+  const streakBySession = useMemo(
+    () => sessionStreakMap(days.filter(d => d.climbs.length > 0).map(d => ({ id: d.sessionId, date: d.date, startedAt: d.startedAt }))),
+    [days],
+  );
 
   // After editing from a climb's page, show the saved version of that climb
   // (or close the page if the climb no longer exists).
@@ -1394,6 +1418,7 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
             onClose={() => {}}
             activeDates={activeDates}
             dateTypeColors={dateTypeColors}
+            streakWeeks={streakWeeks}
             onSelectDate={handleCalendarSelect}
             selectedDate={selectedCalDate}
             mode="view"
@@ -1425,6 +1450,7 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
                     colors={colors}
                     currentUserId={user?.id}
                     myAvatar={localAvatarUri ?? avatarUrl}
+                    streakWeeks={streakBySession[day.sessionId]}
                     onEdit={() => setSelectedDay(day)}
                     onShare={() => setShareDay(day)}
                     onViewProfile={viewFriendProfile}

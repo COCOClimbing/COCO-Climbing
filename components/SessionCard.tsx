@@ -3,7 +3,9 @@ import {
   View, Text, StyleSheet, TouchableOpacity, ScrollView, Image, TextInput, Keyboard, Modal, Dimensions, Alert, Animated,
 } from 'react-native';
 import { PhotoGroup, useGroupedPhoto, preloadPhotos } from './PhotoGroup';
+import { StreakBanner } from './StreakBadge';
 import { Ionicons } from '@expo/vector-icons';
+import ShakaIcon from './ShakaIcon';
 import { FONTS, SPACING, CLIMB_TYPES } from '../utils/theme';
 import { DaySession, sessionStats, sessionTimeOfDay, sessionStartTime, isTrainingClimb, TRAINING_KIND_LABEL } from '../utils/sessionHelpers';
 import { formatRelativeDate } from '../utils/formatRelativeDate';
@@ -147,10 +149,11 @@ interface SessionCardProps {
   onShare: () => void;
   onViewProfile: (profile: { id: string; name: string; username: string; avatar_url: string | null }) => void;
   condensed?: boolean;
+  streakWeeks?: number; // first session of a 2+ week streak's last week
 }
 
 export default function SessionCard({
-  day, colors, currentUserId, myAvatar, onEdit, onShare, onViewProfile, condensed = false,
+  day, colors, currentUserId, myAvatar, onEdit, onShare, onViewProfile, condensed = false, streakWeeks,
 }: SessionCardProps) {
   const { sends, hardest, projecting, gradedCount, training } = sessionStats(day);
   // Header matches the Activity feed: "Yesterday at 3:29 PM · Indoor".
@@ -276,7 +279,7 @@ export default function SessionCard({
 
 
   return (
-    <TouchableOpacity activeOpacity={1} style={[styles.card, { borderBottomColor: colors.bgElevated }]} onPress={onEdit}>
+    <TouchableOpacity activeOpacity={1} style={[styles.card, { borderBottomColor: colors.divider }]} onPress={onEdit}>
       {/* Header */}
       <View style={styles.headerRow}>
         <Avatar
@@ -378,6 +381,10 @@ export default function SessionCard({
         )}
       </View>
 
+      {!condensed && streakWeeks ? (
+        <StreakBanner weeks={streakWeeks} name="" isSelf colors={colors} />
+      ) : null}
+
       {/* Photos */}
       {!condensed && hasMedia && (
         <TabSwipeGuard><ScrollView
@@ -444,7 +451,7 @@ export default function SessionCard({
       {!condensed && (
         <View style={styles.cardActions}>
           <TouchableOpacity style={styles.cardActionBtn} activeOpacity={0.7} onPress={handleLikeToggle}>
-            <Ionicons name={liked ? 'thumbs-up' : 'thumbs-up-outline'} size={24} color={liked ? colors.accent : colors.textPrimary} />
+            <ShakaIcon size={26} color={colors.textPrimary} fillColor={liked ? colors.accent : undefined} />
           </TouchableOpacity>
           <TouchableOpacity style={styles.cardActionBtn} activeOpacity={0.7} onPress={() => openDiscussion(true)}>
             <Ionicons name="chatbubble-outline" size={24} color={colors.textPrimary} />

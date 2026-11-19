@@ -1,6 +1,9 @@
+import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useState, useMemo, useCallback, useRef } from 'react';
 import { View, Text, StyleSheet, ScrollView, Dimensions, TouchableOpacity, Modal, SafeAreaView, ActivityIndicator } from 'react-native';
 import StatCard from '../components/StatCard';
+import PressGrow from '../components/PressGrow';
+import BoldIcon from '../components/BoldIcon';
 import Svg, { Polyline, Circle, Line, Text as SvgText } from 'react-native-svg';
 import { FONTS, SPACING, Climb, CLIMB_TYPES, CLIMB_STYLES, getGradeDifficulty } from '../utils/theme';
 import { isTrainingClimb } from '../utils/sessionHelpers';
@@ -8,8 +11,10 @@ import { useTheme } from '../utils/ThemeContext';
 import { useTabBarSpace } from '../components/BottomTabBar';
 import { useHeaderScroll } from '../utils/HeaderScroll';
 import { useNav } from '../utils/NavigationContext';
-import { getAllClimbs, getAllSessions, setStatsRefreshCallback, bulkSaveClimbs, bulkSaveSessions, getDeletedClimbIds, getDeletedSessionIds } from '../utils/storage';
-import { gradeToNum, isCustomGrade } from '../utils/gradeUtils';
+import { useAuth } from '../utils/AuthContext';
+import { getAllClimbs, getAllSessions, getPreferredDisplayGrades, setStatsRefreshCallback, bulkSaveClimbs, bulkSaveSessions, getDeletedClimbIds, getDeletedSessionIds } from '../utils/storage';
+import { gradeToNum, isCustomGrade, gradeScore, scoreToGradeLabel, topScoresAverage, CHART_STYLES, ChartStyle, chartStyleOf, chartStyleCounts, chartStylesWithData, defaultChartStyle, chartStyleDiscipline } from '../utils/gradeUtils';
+import ChartStyleDropdown from '../components/ChartStyleDropdown';
 import { supabase } from '../utils/supabase';
 import { rowToClimb, rowToSession } from '../utils/cloudSync';
 import { EmptyState } from '../components/UI';
@@ -36,19 +41,7 @@ function hardestSend(climbs: Climb[], system: string): Climb | undefined {
     .filter(c => (c.outcome === 'send' || c.outcome === 'flash') && c.gradeSystem === system && types.includes(c.type))
     .sort((a, b) => getGradeDifficulty(b.grade, b.gradeSystem) - getGradeDifficulty(a.grade, a.gradeSystem))[0];
 }
-function numToLabel(n: number, sys: string): string {
-  if (sys === 'v-scale') {
-    if (n < 0) return 'VB';
-    const whole = Math.floor(n);
-    return n % 1 >= 0.4 ? `V${whole}+` : `V${whole}`;
-  }
-  if (sys === 'yds') {
-    const main = Math.floor(n / 10);
-    const sub = ['a', 'b', 'c', 'd'][Math.round(n % 10)] || '';
-    return `5.${main}${sub}`;
-  }
-  return String(Math.round(n));
-}
+const numToLabel = scoreToGradeLabel;
 
 // ── Shared grade breakdown modal ─────────────────────────────────────────────
 
@@ -75,9 +68,10 @@ function GradeBreakdownModal({ visible, title, filteredClimbs, accentColor, onCl
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
       <SafeAreaView style={[ss.modalContainer, { backgroundColor: colors.bg }]}>
         <View style={ss.modalHeader}>
-          <TouchableOpacity onPress={onClose} style={ss.modalClose}>
-            <Text style={[ss.modalCloseText, { color: colors.textMuted }]}>Done</Text>
-          </TouchableOpacity>
+          {/* Same round accent checkmark the app's other sheets close with */}
+          <PressGrow onPress={onClose} style={[ss.modalClose, { backgroundColor: colors.accent }]} accessibilityLabel="Done">
+            {pressed => <BoldIcon name="checkmark" size={24} color="#fff" weight={pressed ? 0.5 : 0} />}
+          </PressGrow>
           <Text style={[ss.modalTitle, { color: colors.textPrimary }]}>{title}</Text>
           <Text style={[ss.modalSubtitle, { color: colors.textMuted }]}>{filteredClimbs.length} climbs</Text>
         </View>
@@ -124,24 +118,61 @@ function GradeBreakdownModal({ visible, title, filteredClimbs, accentColor, onCl
 
 // ── Component ────────────────────────────────────────────────────────────────
 
+// What Stats last showed. The screen is rebuilt on every visit, so without
+// this it opened on a spinner each time while it re-downloaded everything;
+// now it opens on the last numbers and refreshes them in place.
+// Tied to the account, so a different sign-in never sees someone else's numbers.
+type StatsData = { climbs: Climb[]; sessionDateMap: Record<string, string>; sessionLocationMap: Record<string, string>; sessionCount: number };
+let lastStatsCache: { userId: string | null; data: StatsData } | null = null;
+
 export default function StatsScreen() {
   const tabBarSpace = useTabBarSpace();
   const { colors } = useTheme();
   const { screen, navigateToSession } = useNav();
-  const [climbs, setClimbs] = useState<Climb[]>([]);
-  const [sessionDateMap, setSessionDateMap] = useState<Record<string, string>>({});
-  const [sessionLocationMap, setSessionLocationMap] = useState<Record<string, string>>({});
-  const [sessionCount, setSessionCount] = useState(0);
+  const userId = useAuth().user?.id ?? null;
+  const lastStats = lastStatsCache?.userId === userId ? lastStatsCache.data : null;
+  const userIdRef = useRef(userId);
+  userIdRef.current = userId;
+  const [climbs, setClimbs] = useState<Climb[]>(() => lastStats?.climbs ?? []);
+  const [sessionDateMap, setSessionDateMap] = useState<Record<string, string>>(() => lastStats?.sessionDateMap ?? {});
+  const [sessionLocationMap, setSessionLocationMap] = useState<Record<string, string>>(() => lastStats?.sessionLocationMap ?? {});
+  const [sessionCount, setSessionCount] = useState(() => lastStats?.sessionCount ?? 0);
   const [selectedType, setSelectedType] = useState<string | null>(null);
   const [selectedStyle, setSelectedStyle] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !lastStats);
   const [chartRange, setChartRange] = useState<ChartRange>(DEFAULT_CHART_RANGE);
+  const [chosenStyle, setChosenStyle] = useState<ChartStyle | null>(null);
+  // Chart labels follow the viewer's grade preference (Settings → Grades)
+  const [gradePrefs, setGradePrefs] = useState({ boulder: 'v-scale', rope: 'yds' });
+  useEffect(() => { getPreferredDisplayGrades().then(setGradePrefs).catch(() => {}); }, []);
 
-  // Only the first load shows the spinner; later refreshes (e.g. cloud sync
-  // finishing after launch) update the stats in place.
-  const hasLoadedRef = useRef(false);
+  // Show something as soon as possible, then refresh in place: the last
+  // numbers if Stats has been open before, otherwise the phone's own copy of
+  // your climbs (quick to read) while the cloud download runs.
+  const hasLoadedRef = useRef(!!lastStats);
+  const apply = (d: StatsData) => {
+    lastStatsCache = { userId: userIdRef.current, data: d };
+    setClimbs(d.climbs);
+    setSessionCount(d.sessionCount);
+    setSessionDateMap(d.sessionDateMap);
+    setSessionLocationMap(d.sessionLocationMap);
+  };
+  const fromLocal = async (): Promise<StatsData> => {
+    const [allClimbs, allSessions] = await Promise.all([getAllClimbs(), getAllSessions()]);
+    const map: Record<string, string> = {};
+    const locMap: Record<string, string> = {};
+    allSessions.forEach(s => {
+      map[s.id] = s.date;
+      if (s.location) locMap[s.id] = s.location;
+    });
+    return { climbs: allClimbs.filter(c => !isTrainingClimb(c)), sessionCount: allSessions.length, sessionDateMap: map, sessionLocationMap: locMap };
+  };
   const loadData = useCallback(async () => {
-    if (!hasLoadedRef.current) setLoading(true);
+    if (!hasLoadedRef.current) {
+      apply(await fromLocal());
+      setLoading(false);
+      hasLoadedRef.current = true;
+    }
     let cloudClimbs: Climb[] | null = null;
     let cloudSessionCount: number | null = null;
     let cloudSessionMap: Record<string, string> | null = null;
@@ -188,22 +219,15 @@ export default function StatsScreen() {
     }
 
     if (cloudClimbs !== null) {
-      setClimbs(cloudClimbs.filter(c => !isTrainingClimb(c)));
-      if (cloudSessionCount !== null) setSessionCount(cloudSessionCount);
-      if (cloudSessionMap !== null) setSessionDateMap(cloudSessionMap);
-      if (cloudSessionLocationMap !== null) setSessionLocationMap(cloudSessionLocationMap);
-    } else {
-      const [allClimbs, allSessions] = await Promise.all([getAllClimbs(), getAllSessions()]);
-      setClimbs(allClimbs.filter(c => !isTrainingClimb(c)));
-      setSessionCount(allSessions.length);
-      const map: Record<string, string> = {};
-      const locMap: Record<string, string> = {};
-      allSessions.forEach(s => {
-        map[s.id] = s.date;
-        if (s.location) locMap[s.id] = s.location;
+      const prev = lastStatsCache?.data;
+      apply({
+        climbs: cloudClimbs.filter(c => !isTrainingClimb(c)),
+        sessionCount: cloudSessionCount ?? prev?.sessionCount ?? 0,
+        sessionDateMap: cloudSessionMap ?? prev?.sessionDateMap ?? {},
+        sessionLocationMap: cloudSessionLocationMap ?? prev?.sessionLocationMap ?? {},
       });
-      setSessionDateMap(map);
-      setSessionLocationMap(locMap);
+    } else {
+      apply(await fromLocal());
     }
     setLoading(false);
     hasLoadedRef.current = true;
@@ -308,24 +332,30 @@ export default function StatsScreen() {
       ? new Date(mostActiveMonthKey + '-02').toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
       : null;
 
-    const outdoorSends = sends.filter(c => c.environment === 'outdoor').length;
-
-    const dominantSys = systems[0];
-    const climbsBySession: Record<string, { date: string; climbs: Climb[] }> = {};
-    climbs.filter(c => c.gradeSystem === dominantSys).forEach(c => {
-      const key = c.sessionId || c.date.slice(0, 10);
-      const date = (c.sessionId && sessionDateMap[c.sessionId]) ? sessionDateMap[c.sessionId] : c.date.slice(0, 10);
-      if (!climbsBySession[key]) climbsBySession[key] = { date, climbs: [] };
-      climbsBySession[key].climbs.push(c);
-    });
-    // One point per session; several sessions can share a date, so key by session
-    // Every session; the range toggle picks the window below
-    const allChartPoints = Object.entries(climbsBySession)
-      .sort(([, a], [, b]) => a.date.localeCompare(b.date))
-      .map(([key, { date, climbs: sc }]) => {
-        const avg = sc.reduce((sum, c) => sum + gradeNum(c), 0) / sc.length;
-        return { key, date, val: avg };
+    // Avg of each session's 3 hardest sends, one series per climb type —
+    // matches the profile chart.
+    // One point per session; several
+    // sessions can share a date, so key by session. Every session; the range
+    // toggle picks the window below.
+    const styleCounts = chartStyleCounts(sends.map(c => ({ type: c.type, system: c.gradeSystem })));
+    const pointsFor = (style: ChartStyle) => {
+      const climbsBySession: Record<string, { date: string; climbs: Climb[] }> = {};
+      sends.filter(c => chartStyleOf(c.type, c.gradeSystem) === style).forEach(c => {
+        const key = c.sessionId || c.date.slice(0, 10);
+        const date = (c.sessionId && sessionDateMap[c.sessionId]) ? sessionDateMap[c.sessionId] : c.date.slice(0, 10);
+        if (!climbsBySession[key]) climbsBySession[key] = { date, climbs: [] };
+        climbsBySession[key].climbs.push(c);
       });
+      return Object.entries(climbsBySession)
+        .sort(([, a], [, b]) => a.date.localeCompare(b.date))
+        .map(([key, { date, climbs: sc }]) => {
+          const scores = sc.map(c => gradeScore(c.grade, c.gradeSystem)).filter(v => v >= 0);
+          return { key, date, val: topScoresAverage(scores) };
+        })
+        .filter(p => p.val >= 0);
+    };
+    const chartSeries = Object.fromEntries(CHART_STYLES.map(st => [st.id, pointsFor(st.id)])) as Record<ChartStyle, ReturnType<typeof pointsFor>>;
+    const chartStyles = chartStylesWithData(chartSeries);
 
     return {
       sends, flashes, projects, sendRate, flashRate,
@@ -334,7 +364,7 @@ export default function StatsScreen() {
       topStyles, typeCounts, topTypes, maxTypeCount,
       longestStreak, favLocation,
       avgPerSession, biggestSession, mostActiveMonth,
-      outdoorSends, dominantSys, allChartPoints,
+      chartSeries, styleCounts, chartStyles,
     };
   }, [climbs, sessionDateMap, sessionLocationMap, sessionCount]);
 
@@ -363,13 +393,24 @@ export default function StatsScreen() {
     topStyles, typeCounts, topTypes, maxTypeCount,
     longestStreak, favLocation,
     avgPerSession, biggestSession, mostActiveMonth,
-    outdoorSends, dominantSys, allChartPoints,
+    chartSeries, styleCounts, chartStyles,
   } = computed;
+
+  const showChart = chartStyles.length > 0;
+  const chartStyle = chosenStyle && chartStyles.includes(chosenStyle)
+    ? chosenStyle
+    : defaultChartStyle(styleCounts, chartStyles);
+  const allChartPoints = (showChart && chartSeries[chartStyle]) || [];
+  const chartDiscipline = showChart ? chartStyleDiscipline(chartStyle) : 'boulder';
 
   const chartPoints = filterByRange(allChartPoints, chartRange);
   const chartVals = chartPoints.map(p => p.val);
-  const minVal = Math.min(...chartVals);
-  const maxVal = Math.max(...chartVals);
+  // A flat line (every session the same grade) gets about a grade of headroom
+  // each way, so the axis reads e.g. 5.11a / 5.11b / 5.11c, not 5.11b three times.
+  const FLAT_PAD = 10; // about one grade on the score scale (V grades are 10 apart)
+  const flat = Math.max(...chartVals) === Math.min(...chartVals);
+  const minVal = Math.min(...chartVals) - (flat ? FLAT_PAD : 0);
+  const maxVal = Math.max(...chartVals) + (flat ? FLAT_PAD : 0);
   const valRange = maxVal - minVal || 1;
 
   const innerW = CHART_W - PAD.left - PAD.right;
@@ -515,11 +556,6 @@ export default function StatsScreen() {
           <Text style={[ss.envPct, { color: colors.textMuted }]}>{outdoorCount}</Text>
         </View>
         </View>
-        {outdoorSends > 0 && (
-          <Text style={[ss.envSub, { color: colors.textMuted }]}>
-            {outdoorSends} outdoor {outdoorSends === 1 ? 'send' : 'sends'}
-          </Text>
-        )}
         </StatCard>
 
         {/* ── Improvement ── */}
@@ -536,11 +572,14 @@ export default function StatsScreen() {
         })}
 
         {/* Progress chart */}
-        {allChartPoints.length >= 2 && (
+        {showChart && (
           <View style={{ marginTop: 10 }}>
-            <Text style={[ss.chartCaption, { color: colors.textPrimary }]}>
-              Avg Grade Attempted Per Session
-            </Text>
+            <View style={ss.chartTitleRow}>
+              <Text style={[ss.chartCaption, { color: colors.textPrimary, marginBottom: 0, flexShrink: 1 }]}>
+                Top 3 Sends Avg
+              </Text>
+              <ChartStyleDropdown value={chartStyle} options={chartStyles} onChange={setChosenStyle} colors={colors} />
+            </View>
             <ChartRangeToggle value={chartRange} onChange={setChartRange} colors={colors} />
             {chartPoints.length < 2 ? (
               <View style={{ height: CHART_H, alignItems: 'center', justifyContent: 'center' }}>
@@ -557,7 +596,7 @@ export default function StatsScreen() {
                   <React.Fragment key={t}>
                     <Line x1={PAD.left} y1={y} x2={PAD.left + innerW} y2={y} stroke={colors.border} strokeWidth={1} strokeDasharray="3,4" />
                     <SvgText x={PAD.left - 4} y={y + 4} fontSize={8} fill={colors.textMuted} textAnchor="end" fontFamily={FONTS.family.regular}>
-                      {numToLabel(val, dominantSys)}
+                      {numToLabel(val, gradePrefs[chartDiscipline])}
                     </SvgText>
                   </React.Fragment>
                 );
@@ -569,8 +608,7 @@ export default function StatsScreen() {
               />
               {chartPoints.map((p, i) => (
                 <React.Fragment key={p.key}>
-                  {/* Dots get crowded over long ranges; drop them past ~40 sessions */}
-                  {chartPoints.length <= 40 && <Circle cx={cx(i)} cy={cy(p.val)} r={3} fill={colors.accent} />}
+                  <Circle cx={cx(i)} cy={cy(p.val)} r={3} fill={colors.accent} />
                   {(i === 0 || i === chartPoints.length - 1) && (
                     // Right-align the last date so it doesn't run off the chart's narrow right edge
                     <SvgText x={cx(i)} y={CHART_H - 2} fontSize={8} fill={colors.textMuted} textAnchor={i === chartPoints.length - 1 ? 'end' : 'middle'} fontFamily={FONTS.family.regular}>
@@ -751,7 +789,6 @@ const ss = StyleSheet.create({
   envTrack: { flex: 1, height: 6, borderRadius: 3, overflow: 'hidden' },
   envFill: { height: '100%', borderRadius: 3 },
   envPct: { fontSize: FONTS.sizes.xs, width: 28, textAlign: 'right' },
-  envSub: { fontSize: FONTS.sizes.xs, marginTop: SPACING.sm },
 
   // Improvement
   impHeader: { flexDirection: 'row', marginBottom: SPACING.sm },
@@ -760,6 +797,7 @@ const ss = StyleSheet.create({
   impColHead: { fontSize: FONTS.sizes.xs, width: 72, textAlign: 'center' },
   impCell: { fontSize: FONTS.sizes.md, width: 72, textAlign: 'center' },
   chartCaption: { fontSize: FONTS.sizes.sm, fontFamily: FONTS.family.semibold, marginBottom: SPACING.md },
+  chartTitleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: SPACING.sm, marginBottom: SPACING.md },
 
   // Styles
   styleRow: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm, marginBottom: SPACING.md },
@@ -780,8 +818,10 @@ const ss = StyleSheet.create({
   // Grade breakdown modal
   modalContainer: { flex: 1 },
   modalHeader: { paddingHorizontal: SPACING.lg, paddingTop: SPACING.lg, paddingBottom: SPACING.md, alignItems: 'center' },
-  modalClose: { alignSelf: 'flex-end' },
-  modalCloseText: { fontSize: FONTS.sizes.sm },
+  modalClose: {
+    alignSelf: 'flex-end', width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center',
+    shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.12, shadowRadius: 6, elevation: 3,
+  },
   modalTitle: { fontSize: FONTS.sizes.xxl, fontFamily: FONTS.family.bold, marginTop: SPACING.sm },
   modalSubtitle: { fontSize: FONTS.sizes.sm, marginTop: SPACING.xs },
   modalScroll: { paddingHorizontal: SPACING.lg, paddingBottom: SPACING.xxl },

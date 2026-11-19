@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, Image, Animated, LayoutChangeEvent } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import BoldIcon, { IoniconName } from './BoldIcon';
+import { usePressPulse } from './PressGrow';
 import { createNewSession, getValidActiveSessionId, setActiveSessionId, triggerSessionsRefresh, triggerProjectsRefresh, triggerStatsRefresh } from '../utils/storage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../utils/ThemeContext';
@@ -9,8 +10,8 @@ import { useAuth } from '../utils/AuthContext';
 
 import { FONTS, SPACING } from '../utils/theme';
 import LogClimbModal from './LogClimbModal';
+import Sheen, { DARK_GLASS, DARK_GLASS_SELECTED } from './Sheen';
 
-type IoniconName = React.ComponentProps<typeof Ionicons>['name'];
 
 // The bar floats as a rounded pill over the bottom of the screen, Strava-style,
 // with content scrolling behind it. Scroll views pad their content by
@@ -37,8 +38,13 @@ const TABS: { id: ScreenId; label: string; icon: IoniconName; iconActive: Ionico
 
 // onTabPress runs before switching tabs — PushScreen's copy of this bar uses
 // it to close its page first.
+// The whole bar's grow on press. Ease-out, so it starts moving on the first
+// frame, but over 180ms (vs the round buttons' 40ms) so a big surface glides
+// up to full size rather than snapping there.
+const BAR_GROW_MS = 180;
+
 export default function BottomTabBar({ onTabPress }: { onTabPress?: () => void } = {}) {
-  const { colors } = useTheme();
+  const { colors, mode } = useTheme();
   const { screen, returnTo, navigate } = useNav();
   // While viewing a profile opened from another tab, the screen is 'friends'
   // underneath but you're really looking at a pushed detail view — keep
@@ -56,6 +62,9 @@ export default function BottomTabBar({ onTabPress }: { onTabPress?: () => void }
     : '?';
 
   const insets = useSafeAreaInsets();
+  // The whole bar grows a little while a tab (or the +) is held; the held tab's icon draws bolder
+  const barPress = usePressPulse(1.04, BAR_GROW_MS);
+  const [heldTab, setHeldTab] = useState<string | null>(null);
   const [logModalVisible, setLogModalVisible] = useState(false);
   const sessionIdRef = useRef<string | undefined>();
 
@@ -73,17 +82,23 @@ export default function BottomTabBar({ onTabPress }: { onTabPress?: () => void }
   const [layoutVersion, setLayoutVersion] = useState(0);
   const activeIndex = TABS.findIndex(t => t.id === activeScreen);
 
-  useEffect(() => {
-    const t = tabX.current[activeScreen];
+  // Where the bubble is headed, so a slide already started from a tap isn't
+  // restarted (and jolted) when the screen change catches up
+  const bubbleTarget = useRef<number | null>(null);
+  function slideBubbleTo(id: string) {
+    const t = tabX.current[id];
     if (!t || !tabWidth) return;
     const x = groupX.current[t.group] + t.x;
     if (!bubblePlaced.current) {
       bubbleX.setValue(x);
       bubblePlaced.current = true;
-    } else {
-      Animated.spring(bubbleX, { toValue: x, useNativeDriver: true, speed: 18, bounciness: 4 }).start();
+    } else if (bubbleTarget.current !== x) {
+      Animated.spring(bubbleX, { toValue: x, useNativeDriver: true, speed: 11, bounciness: 4 }).start();
     }
-  }, [activeScreen, tabWidth, layoutVersion]);
+    bubbleTarget.current = x;
+  }
+
+  useEffect(() => { slideBubbleTo(activeScreen); }, [activeScreen, tabWidth, layoutVersion]);
 
   function onGroupLayout(group: 'left' | 'right') {
     return (e: LayoutChangeEvent) => {
@@ -108,9 +123,18 @@ export default function BottomTabBar({ onTabPress }: { onTabPress?: () => void }
         key={tab.id}
         onLayout={onTabLayout(tab.id, group)}
         style={styles.tab}
-        onPress={() => { onTabPress?.(); navigate(tab.id); }}
-        activeOpacity={0.7}
+        onPress={() => {
+          // Start the highlight's slide now, and switch screens a frame later,
+          // so drawing the new screen can't hold the slide (or the bar's
+          // spring back) up — they all move together.
+          slideBubbleTo(tab.id);
+          requestAnimationFrame(() => { onTabPress?.(); navigate(tab.id); });
+        }}
+        onPressIn={() => { barPress.pressIn(); setHeldTab(tab.id); }}
+        onPressOut={() => { setHeldTab(null); barPress.pressOut(); }}
+        activeOpacity={1}
       >
+        {(() => { const pressed = heldTab === tab.id; return (<>
         {tab.id === 'account' ? (
           <View style={[
             styles.avatar,
@@ -123,15 +147,16 @@ export default function BottomTabBar({ onTabPress }: { onTabPress?: () => void }
             )}
           </View>
         ) : (
-          <Ionicons
+          <BoldIcon
             name={active ? tab.iconActive : tab.icon}
             size={22}
-            color={active ? colors.accent : colors.textMuted}
+            color={active ? colors.accent : colors.textPrimary}
+            weight={pressed ? 0.55 : 0.3}
           />
         )}
         <Text style={[
           styles.tabLabel,
-          { color: active ? colors.accent : colors.textMuted },
+          { color: active ? colors.accent : colors.textPrimary },
           active && { fontFamily: FONTS.family.bold },
         ]}>
           {tab.label}
@@ -141,26 +166,30 @@ export default function BottomTabBar({ onTabPress }: { onTabPress?: () => void }
             <Text style={styles.badgeText}>{pendingRequestCount > 9 ? '9+' : pendingRequestCount}</Text>
           </View>
         )}
+        </>); })()}
       </TouchableOpacity>
     );
   }
 
   return (
     <>
-      <View style={[
+      <Animated.View style={[
         styles.bar,
         {
+          transform: [{ scale: barPress.scale }],
           // Slightly see-through, so content scrolling behind shows faintly.
           // (A true frosted blur needs a native module and an App Store build.)
-          backgroundColor: colors.bgCard + 'EB',
-          borderColor: colors.border,
+          // Dark mode lifts the bar a shade so its sheen reads against the page
+          backgroundColor: (mode === 'dark' ? DARK_GLASS : colors.bgCard) + 'EB',
           bottom: barBottom(insets.bottom),
         },
       ]}>
+        {/* Glassy rim + top highlight (replaces the old hairline border) */}
+        <Sheen radius={BAR_HEIGHT / 2} />
         {activeIndex >= 0 && tabWidth > 0 && (
           <Animated.View
             pointerEvents="none"
-            style={[styles.bubble, { width: tabWidth, backgroundColor: colors.bgElevated, transform: [{ translateX: bubbleX }] }]}
+            style={[styles.bubble, { width: tabWidth, backgroundColor: mode === 'dark' ? DARK_GLASS_SELECTED : colors.bgElevated, transform: [{ translateX: bubbleX }] }]}
           />
         )}
         <View style={styles.tabGroup} onLayout={onGroupLayout('left')}>
@@ -179,6 +208,8 @@ export default function BottomTabBar({ onTabPress }: { onTabPress?: () => void }
             sessionIdRef.current = id;
             setLogModalVisible(true);
           }}
+          onPressIn={barPress.pressIn}
+          onPressOut={barPress.pressOut}
           activeOpacity={0.85}
         >
           <Text style={styles.fabText}>+</Text>
@@ -187,7 +218,7 @@ export default function BottomTabBar({ onTabPress }: { onTabPress?: () => void }
         <View style={styles.tabGroup} onLayout={onGroupLayout('right')}>
           {rightTabs.map(t => renderTab(t, 'right'))}
         </View>
-      </View>
+      </Animated.View>
 
       <LogClimbModal
         visible={logModalVisible}
@@ -206,7 +237,6 @@ const styles = StyleSheet.create({
     right: SPACING.lg,
     height: BAR_HEIGHT,
     borderRadius: BAR_HEIGHT / 2,
-    borderWidth: StyleSheet.hairlineWidth,
     paddingHorizontal: SPACING.xs,
     flexDirection: 'row',
     alignItems: 'center',

@@ -7,6 +7,7 @@ import UnderlineTabs, { UnderlineTab } from '../components/UnderlineTabs';
 import SessionsScreen from './sessions';
 import { useTabSwipe } from '../utils/useTabSwipe';
 import ProjectsScreen from './projects';
+import { triggerSessionsScrollTop, setOpenSessionsCalendarCallback } from '../utils/storage';
 
 type View_ = 'sessions' | 'projects' | 'calendar';
 
@@ -19,7 +20,7 @@ const VIEWS: UnderlineTab<View_>[] = [
 // The Sessions tab: a Strava-style underlined toggle between the sessions
 // list, projects (which no longer have their own bottom tab) and a calendar.
 export default function SessionsHub() {
-  const { pendingSessionId } = useNav();
+  const { pendingSessionId, tabResetCount } = useNav();
   const { headerHidden } = useHeaderScrollContext();
   const { colors } = useTheme();
   const [view, setView] = useState<View_>('sessions');
@@ -27,10 +28,29 @@ export default function SessionsHub() {
   // session's detail view is open, which hides the tabs)
   const tabSwipe = useTabSwipe<View_>(VIEWS.map(v => v.id), view, setView, !headerHidden);
 
+  // The profile streak chip opens the calendar view
+  useEffect(() => {
+    setOpenSessionsCalendarCallback(() => setView('calendar'));
+    return () => setOpenSessionsCalendarCallback(null);
+  }, []);
+
   // Jumping to a specific session (e.g. from Stats) must land on the sessions view.
   useEffect(() => {
     if (pendingSessionId) setView('sessions');
   }, [pendingSessionId]);
+
+  // Tapping Sessions again — the top toggle or the bottom pill bar — while
+  // already on it scrolls the list back to the top.
+  function onSelectView(id: View_) {
+    if (id === 'sessions' && view === 'sessions') triggerSessionsScrollTop();
+    setView(id);
+  }
+
+  useEffect(() => {
+    if (!tabResetCount['sessions'] || headerHidden) return; // detail view open
+    setView('sessions');
+    triggerSessionsScrollTop();
+  }, [tabResetCount['sessions']]);
 
   return (
     <View style={styles.root} {...tabSwipe.panHandlers}>
@@ -39,7 +59,7 @@ export default function SessionsHub() {
           scrolls visibly underneath the pinned toggle. */}
       {!headerHidden && (
         <View style={[styles.tabsBar, { backgroundColor: colors.bg }]}>
-          <UnderlineTabs<View_> tabs={VIEWS} value={view} onChange={setView} />
+          <UnderlineTabs<View_> tabs={VIEWS} value={view} onChange={onSelectView} />
         </View>
       )}
       <Animated.View style={[styles.root, tabSwipe.slideStyle]}>

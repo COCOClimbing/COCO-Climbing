@@ -11,9 +11,15 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { createNewSession, getValidActiveSessionId, setActiveSessionId, triggerSessionsRefresh } from '../utils/storage';
 import { FONTS, SPACING } from '../utils/theme';
 import { Ionicons } from '@expo/vector-icons';
+import BoldIcon from './BoldIcon';
+import PressGrow from './PressGrow';
+
+// How much bolder a header icon's lines get while its button is held
+const HELD_WEIGHT = 0.5;
 import { supabase } from '../utils/supabase';
 import { routeNotificationTap } from '../utils/notifications';
 import { formatDistanceToNow, parseISO } from 'date-fns';
+import Sheen, { DARK_GLASS } from './Sheen';
 
 const SCREEN_TITLES: Partial<Record<ScreenId, string>> = {
   log: 'Log',
@@ -37,10 +43,10 @@ type AppNotification = {
 };
 
 export default function AppHeader() {
-  const { colors } = useTheme();
+  const { colors, mode } = useTheme();
   const nav = useNav();
   const { screen, openSettings, closeSettings, openFriends, navigateToSession } = nav;
-  const { user, pendingRequestCount } = useAuth();
+  const { user, pendingRequestCount, isAdmin } = useAuth();
   const { scrollY, floating, setHeaderHeight } = useHeaderScrollContext();
   const insets = useSafeAreaInsets();
   const tabBarSpace = useTabBarSpace();
@@ -49,7 +55,8 @@ export default function AppHeader() {
   const barOpacity = floating
     ? scrollY.interpolate({ inputRange: [0, 40], outputRange: [1, 0], extrapolate: 'clamp' })
     : 1;
-  const circle = [styles.circleBtn, { backgroundColor: colors.bgCard }];
+  // Dark mode lifts the buttons a shade off the background so the sheen reads
+  const circle = [styles.circleBtn, { backgroundColor: mode === 'dark' ? DARK_GLASS : colors.bgCard }];
 
   const [notifVisible, setNotifVisible] = useState(false);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
@@ -157,7 +164,9 @@ export default function AppHeader() {
 
   function handleNotificationTap(n: AppNotification) {
     setNotifVisible(false);
-    if (n.type === 'follow_request' && Platform.OS === 'ios') {
+    // These open another full page, which must wait until this one has slid
+    // away (opening a page while another closes froze the app before).
+    if ((n.type === 'follow_request' || n.type === 'report') && Platform.OS === 'ios') {
       pendingSheetTapRef.current = n;
       return;
     }
@@ -179,6 +188,7 @@ export default function AppHeader() {
       case 'follow_request': return 'person-add-outline';
       case 'follow_request_accepted': return 'checkmark-circle';
       case 'session_tag': return 'flag';
+      case 'report': return 'alert-circle';
       default: return 'notifications';
     }
   }
@@ -187,29 +197,38 @@ export default function AppHeader() {
     <View style={[styles.header, { paddingTop: insets.top + SPACING.sm }]} onLayout={e => setHeaderHeight(e.nativeEvent.layout.height)} pointerEvents="box-none">
       <Animated.View
         pointerEvents="none"
-        style={[StyleSheet.absoluteFill, styles.bar, { backgroundColor: colors.bg, borderBottomColor: colors.border, opacity: barOpacity }]}
+        style={[StyleSheet.absoluteFill, styles.bar, { backgroundColor: colors.bg, borderBottomColor: mode === 'dark' ? colors.divider : colors.border, opacity: barOpacity }]}
       />
       {floating && <StatusBarFade />}
       {/* Left side — start session + search (your profile lives in the bottom
           bar's You tab); just a back button on Settings, which isn't a tab. */}
       <View style={styles.side}>
         {screen === 'settings' ? (
-          <TouchableOpacity onPress={closeSettings} activeOpacity={0.7} style={circle} accessibilityLabel="Back">
-            <Ionicons name="chevron-back" size={24} color={colors.textPrimary} />
-          </TouchableOpacity>
+          <PressGrow onPress={closeSettings} style={circle} accessibilityLabel="Back">
+            {pressed => (<>
+            <Sheen radius={20} />
+            <BoldIcon name="chevron-back" size={24} color={colors.textPrimary} weight={pressed ? HELD_WEIGHT : 0} />
+            </>)}
+          </PressGrow>
         ) : (
         <View style={styles.leftGroup}>
-          <TouchableOpacity onPress={startSession} activeOpacity={0.7} style={circle} accessibilityLabel="Start session">
-            <Ionicons name="add" size={26} color={colors.textPrimary} />
-          </TouchableOpacity>
-          <TouchableOpacity onPress={openFriends} activeOpacity={0.7} style={circle}>
-            <Ionicons name="search" size={22} color={colors.textPrimary} />
+          <PressGrow onPress={startSession} style={circle} accessibilityLabel="Start session">
+            {pressed => (<>
+            <Sheen radius={20} />
+            <BoldIcon name="add" size={26} color={colors.textPrimary} weight={pressed ? HELD_WEIGHT : 0} />
+            </>)}
+          </PressGrow>
+          <PressGrow onPress={openFriends} style={circle} accessibilityLabel="Search">
+            {pressed => (<>
+            <Sheen radius={20} />
+            <BoldIcon name="search" size={22} color={colors.textPrimary} weight={pressed ? HELD_WEIGHT : 0} />
             {pendingRequestCount > 0 && (
               <View style={[styles.badge, { backgroundColor: colors.accent }]}>
                 <Text style={styles.badgeText}>{pendingRequestCount > 9 ? '9+' : pendingRequestCount}</Text>
               </View>
             )}
-          </TouchableOpacity>
+            </>)}
+          </PressGrow>
         </View>
         )}
       </View>
@@ -220,18 +239,34 @@ export default function AppHeader() {
 
       <View style={styles.sideRight}>
         {screen === 'settings' ? null : screen === 'account' ? (
-          <TouchableOpacity onPress={openSettings} activeOpacity={0.7} accessibilityLabel="Settings" style={circle}>
-            <Ionicons name="settings-outline" size={22} color={colors.textPrimary} />
-          </TouchableOpacity>
+          <PressGrow onPress={openSettings} accessibilityLabel="Settings" style={circle}>
+            {pressed => (<>
+            <Sheen radius={20} />
+            <BoldIcon name="settings-outline" size={22} color={colors.textPrimary} weight={pressed ? HELD_WEIGHT : 0} />
+            </>)}
+          </PressGrow>
         ) : (
-          <TouchableOpacity onPress={openNotifications} activeOpacity={0.7} style={circle}>
-            <Ionicons name="notifications-outline" size={22} color={colors.textPrimary} />
+          <View style={styles.leftGroup}>
+          {screen === 'friends' && isAdmin && (
+            <PressGrow onPress={() => nav.openAdmin('sessions')} style={circle} accessibilityLabel="Admin: all sessions">
+              {pressed => (<>
+              <Sheen radius={20} />
+              <BoldIcon name="shield-checkmark-outline" size={22} color={colors.textPrimary} weight={pressed ? HELD_WEIGHT : 0} />
+              </>)}
+            </PressGrow>
+          )}
+          <PressGrow onPress={openNotifications} style={circle} accessibilityLabel="Notifications">
+            {pressed => (<>
+            <Sheen radius={20} />
+            <BoldIcon name="notifications-outline" size={22} color={colors.textPrimary} weight={pressed ? HELD_WEIGHT : 0} />
             {unreadCount > 0 && (
               <View style={[styles.badge, { backgroundColor: colors.accent }]}>
                 <Text style={styles.badgeText}>{unreadCount > 9 ? '9+' : unreadCount}</Text>
               </View>
             )}
-          </TouchableOpacity>
+            </>)}
+          </PressGrow>
+          </View>
         )}
       </View>
 
