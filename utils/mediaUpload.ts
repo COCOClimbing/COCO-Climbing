@@ -120,6 +120,26 @@ async function uploadVideoFile(uri: string, path: string, accessToken: string): 
   return url as string;
 }
 
+// Uploads in flight, by destination path. The session screen and the background
+// re-upload both send a session's media to the same path, and used to compress
+// and upload the same clip several times at once; a second caller now waits on
+// the first one's result instead.
+const inFlight = new Map<string, Promise<string>>();
+
+export function compressAndUpload(
+  uri: string,
+  type: 'photo' | 'video',
+  path: string,
+  accessToken: string
+): Promise<string> {
+  const running = inFlight.get(path);
+  if (running) return running;
+  const job = (async () => uploadMedia(await shrinkPhotoForUpload(uri, type), path, accessToken))()
+    .finally(() => inFlight.delete(path));
+  inFlight.set(path, job);
+  return job;
+}
+
 export async function deleteMedia(
   path: string,
   accessToken: string

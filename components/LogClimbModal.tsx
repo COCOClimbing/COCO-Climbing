@@ -22,7 +22,7 @@ import {
   saveLastOutcome, getLastOutcome,
   saveLastEnvironment, getLastEnvironment,
 } from '../utils/storage';
-import { PICKER_OPTIONS, dropLongVideos, assetType, uploadExt, shrinkPhotoForUpload, uploadMedia as uploadToWorker } from '../utils/mediaUpload';
+import { PICKER_OPTIONS, dropLongVideos, assetType, uploadExt, compressAndUpload } from '../utils/mediaUpload';
 import MediaThumb from './MediaThumb';
 import { supabase } from '../utils/supabase';
 import { useAuth } from '../utils/AuthContext';
@@ -414,8 +414,7 @@ export default function LogClimbModal({ visible, onClose, onSaved, existingClimb
   async function uploadMedia(localUri: string, climbId: string, type: 'photo' | 'video'): Promise<string> {
     const path = `${user!.id}/${climbId}.${uploadExt(type)}`;
     const { data: { session } } = await supabase.auth.getSession();
-    const uploadUri = await shrinkPhotoForUpload(localUri, type);
-    return uploadToWorker(uploadUri, path, session?.access_token ?? '');
+    return compressAndUpload(localUri, type, path, session?.access_token ?? '');
   }
 
   async function handleSave() {

@@ -31,7 +31,7 @@ import { useNav } from '../utils/NavigationContext';
 import { syncSessionToCloud, deleteR2MediaUrls } from '../utils/cloudSync';
 import { TabSwipeGuard } from '../utils/useTabSwipe';
 import MediaThumb from '../components/MediaThumb';
-import { uploadMedia, shrinkPhotoForUpload, PICKER_OPTIONS, dropLongVideos, assetType, localExt, uploadExt } from '../utils/mediaUpload';
+import { compressAndUpload, PICKER_OPTIONS, dropLongVideos, assetType, localExt, uploadExt } from '../utils/mediaUpload';
 import { DaySession, sessionStats, mergeClimbs, sessionTimeOfDay, formatSessionLabel, TRAINING_KIND_LABEL, trainingKind } from '../utils/sessionHelpers';
 import SessionCard, { prefetchSessionCards } from '../components/SessionCard';
 import { SessionStatsBlock } from '../components/SessionBreakdown';
@@ -526,8 +526,7 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
       const slot = startIdx + i;
       try {
         const path = `${user.id}/session_${sessionId}_${slot}.${uploadExt(item.type)}`;
-        const compressedUri = await shrinkPhotoForUpload(item.uri, item.type);
-        const url = await uploadMedia(compressedUri, path, authSession.access_token);
+        const url = await compressAndUpload(item.uri, item.type, path, authSession.access_token);
         resolved[slot] = { uri: url, type: item.type };
         anyUploaded = true;
       } catch (uploadErr: any) {
@@ -658,8 +657,7 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
       const slot = startIdx + i;
       try {
         const path = `${user.id}/session_${sessionId}_${slot}.${uploadExt(item.type)}`;
-        const compressedUri = await shrinkPhotoForUpload(item.uri, item.type);
-        const url = await uploadMedia(compressedUri, path, authSession.access_token);
+        const url = await compressAndUpload(item.uri, item.type, path, authSession.access_token);
         resolved[slot] = { uri: url, type: item.type };
         anyUploaded = true;
         // Permanent copy deleted AFTER the R2 URL is saved to local (below).
