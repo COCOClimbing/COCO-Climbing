@@ -86,7 +86,7 @@ public class CocoLiveActivityModule: Module {
         else { await a.end(nil, dismissalPolicy: .immediate) }
       }
       if let a = existing {
-        await a.update(ActivityContent(state: Self.merge(state, into: a.content.state), staleDate: nil))
+        await Self.apply(Self.merge(state, into: a.content.state), to: a)
         return true
       }
       let attrs = CocoSessionAttributes(
@@ -112,7 +112,7 @@ public class CocoLiveActivityModule: Module {
     AsyncFunction("update") { (state: StateParams) in
       guard #available(iOS 17.0, *) else { return }
       for a in Activity<CocoSessionAttributes>.activities where a.attributes.sessionId == state.sessionId {
-        await a.update(ActivityContent(state: Self.merge(state, into: a.content.state), staleDate: nil))
+        await Self.apply(Self.merge(state, into: a.content.state), to: a)
       }
     }
 
@@ -143,6 +143,16 @@ public class CocoLiveActivityModule: Module {
     }
   }
 
+  // Every update makes iOS re-render the whole activity (lock screen and all the
+  // Dynamic Island sizes), and a render that's still running when a newer one
+  // arrives is thrown away. JS refreshes after each lock-screen log and on
+  // launch usually change nothing, so skip those; they were delaying the tile.
+  @available(iOS 17.0, *)
+  private static func apply(_ state: CocoSessionAttributes.ContentState, to a: Activity<CocoSessionAttributes>) async {
+    if a.content.state == state { return }
+    await a.update(ActivityContent(state: state, staleDate: nil))
+  }
+
   @available(iOS 17.0, *)
   private static func merge(_ p: StateParams, into current: CocoSessionAttributes.ContentState?) -> CocoSessionAttributes.ContentState {
     let sameLadder = current.map { $0.grades == p.grades && $0.gradeSystem == p.gradeSystem } ?? false
@@ -152,8 +162,15 @@ public class CocoLiveActivityModule: Module {
       climbCount: 0, sendCount: 0, climbType: p.climbType, climbTypeLabel: p.climbTypeLabel,
       gradeSystem: p.gradeSystem, grades: p.grades, gradeIndex: 0, colorIndex: -1, lastLogged: nil
     )
-    s.climbCount = p.climbCount
-    s.sendCount = p.sendCount
+    // While lock-screen logs for this session are still queued, the activity's
+    // counts are ahead of JS's (JS hasn't imported them yet). Taking JS's would
+    // make the count step back until the next import, so keep ours until then.
+    let lockScreenAhead = current != nil
+      && CocoLiveActivityStore.pendingClimbs().contains { $0.sessionId == p.sessionId }
+    if !lockScreenAhead {
+      s.climbCount = p.climbCount
+      s.sendCount = p.sendCount
+    }
     s.climbType = p.climbType
     s.climbTypeLabel = p.climbTypeLabel
     s.gradeSystem = p.gradeSystem
