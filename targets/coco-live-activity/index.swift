@@ -79,7 +79,8 @@ struct SessionSummary: View {
         .font(.caption2.weight(.heavy))
         .foregroundStyle(accent)
         .lineLimit(1)
-      Text(state.lastLogged.map { $0 == "Undone" ? "Undone" : "Logged \($0)" } ?? "Tap an outcome to log")
+      Text(state.lastLogged.map { $0 == "Undone" ? state.cfg.label("undone", "Undone") : "\(state.cfg.label("logged", "Logged")) \($0)" }
+           ?? state.cfg.label("hint", "Tap an outcome to log"))
         .font(.caption.weight(.semibold))
         .foregroundStyle(state.lastLogged == nil ? Color.white.opacity(0.6) : sendGreen)
         .lineLimit(1)
@@ -92,7 +93,7 @@ struct UndoButton: View {
   var body: some View {
     if state.undoAvailable == true {
       Button(intent: CocoUndoLogIntent()) {
-        Label("Undo", systemImage: "arrow.uturn.backward")
+        Label(state.cfg.label("undo", "Undo"), systemImage: "arrow.uturn.backward")
           .font(.caption.weight(.bold))
           .padding(.horizontal, 10)
           .frame(height: 26)
@@ -145,9 +146,13 @@ struct Controls: View {
     VStack(spacing: 6) {
       HStack(spacing: 8) {
         GradeStepper(context: context)
-        SameOrNewToggle(state: context.state)
+        if context.state.cfg.showSameClimb {
+          SameOrNewToggle(state: context.state)
+        } else {
+          Spacer(minLength: 0)
+        }
       }
-      if context.attributes.indoor {
+      if context.attributes.indoor && context.state.cfg.showColors {
         ColorStrip(context: context)
       }
       OutcomeRow(state: context.state)
@@ -159,7 +164,7 @@ struct GradeStepper: View {
   let context: CocoContext
   var body: some View {
     let state = context.state
-    let same = state.sameClimb == true && state.current != nil
+    let same = state.cfg.showSameClimb && state.sameClimb == true && state.current != nil
     // On "Same climb" the stepper shows that climb's grade
     let grade = same ? state.current!.grade
       : (state.grades.indices.contains(state.gradeIndex) ? state.grades[state.gradeIndex] : "–")
@@ -193,11 +198,11 @@ struct SameOrNewToggle: View {
     let same = state.sameClimb == true && hasCurrent
     HStack(spacing: 2) {
       Button(intent: CocoSetSameClimbIntent(same: false)) {
-        segment("New climb", selected: !same)
+        segment(state.cfg.label("newClimb", "New climb"), selected: !same)
       }
       .buttonStyle(.plain)
       Button(intent: CocoSetSameClimbIntent(same: true)) {
-        segment("Same climb", selected: same)
+        segment(state.cfg.label("sameClimb", "Same climb"), selected: same)
       }
       .buttonStyle(.plain)
       .disabled(!hasCurrent)
@@ -224,7 +229,7 @@ struct ColorStrip: View {
   var body: some View {
     let attrs = context.attributes
     let state = context.state
-    let same = state.sameClimb == true && state.current != nil
+    let same = state.cfg.showSameClimb && state.sameClimb == true && state.current != nil
     let selectedId = same ? state.current!.holdColor
       : (attrs.colorIds.indices.contains(state.colorIndex) ? attrs.colorIds[state.colorIndex] : nil)
     HStack(spacing: 0) {
@@ -249,14 +254,17 @@ struct ColorStrip: View {
 struct OutcomeRow: View {
   let state: CocoSessionAttributes.ContentState
   var body: some View {
-    let same = state.sameClimb == true && state.current != nil
+    let cfg = state.cfg
+    let same = cfg.showSameClimb && state.sameClimb == true && state.current != nil
     HStack(spacing: 8) {
-      // You can't flash a climb you've already tried
-      OutcomeButton(outcome: "flash", label: "Flash", tint: flashYellow)
-        .disabled(same)
-        .opacity(same ? 0.35 : 1)
-      OutcomeButton(outcome: "send", label: "Send", tint: sendGreen)
-      OutcomeButton(outcome: "attempt", label: same ? "+1 Attempt" : "Attempt", tint: attemptBlue)
+      if cfg.showFlash {
+        // You can't flash a climb you've already tried
+        OutcomeButton(outcome: "flash", label: cfg.label("flash", "Flash"), tint: flashYellow)
+          .disabled(same)
+          .opacity(same ? 0.35 : 1)
+      }
+      OutcomeButton(outcome: "send", label: cfg.label("send", "Send"), tint: sendGreen)
+      OutcomeButton(outcome: "attempt", label: same ? cfg.label("attemptSame", "+1 Attempt") : cfg.label("attempt", "Attempt"), tint: attemptBlue)
     }
   }
 }

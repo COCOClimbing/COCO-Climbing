@@ -13,6 +13,26 @@ struct StartParams: Record {
   @Field var colorHexes: [String] = []
 }
 
+// Widget behavior/wording from JS (see CocoWidgetConfig); OTA-tunable
+struct ConfigParams: Record {
+  @Field var undoSeconds: Int = 8
+  @Field var showFlash: Bool = true
+  @Field var showSameClimb: Bool = true
+  @Field var sameAfterAttempt: Bool = true
+  @Field var newAfterSend: Bool = true
+  @Field var changeResetsToNew: Bool = true
+  @Field var showColors: Bool = true
+  @Field var labels: [String: String] = [:]
+
+  var widgetConfig: CocoWidgetConfig {
+    CocoWidgetConfig(
+      undoSeconds: undoSeconds, showFlash: showFlash, showSameClimb: showSameClimb,
+      sameAfterAttempt: sameAfterAttempt, newAfterSend: newAfterSend,
+      changeResetsToNew: changeResetsToNew, showColors: showColors, labels: labels
+    )
+  }
+}
+
 // Everything JS knows about the session. The grade/color the climber picked on
 // the lock screen are kept unless the grade ladder itself changes.
 struct StateParams: Record {
@@ -24,6 +44,7 @@ struct StateParams: Record {
   @Field var gradeSystem: String = "v-scale"
   @Field var grades: [String] = []
   @Field var gradeIndex: Int = 0
+  @Field var config: ConfigParams? = nil
 }
 
 public class CocoLiveActivityModule: Module {
@@ -138,6 +159,7 @@ public class CocoLiveActivityModule: Module {
     s.gradeSystem = p.gradeSystem
     s.grades = p.grades
     s.gradeIndex = min(max(gradeIndex, 0), max(p.grades.count - 1, 0))
+    if let c = p.config { s.config = c.widgetConfig }
     return s
   }
 }

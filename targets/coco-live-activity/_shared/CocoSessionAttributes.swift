@@ -27,6 +27,25 @@ struct CocoLockScreenClimb: Codable, Hashable {
   var deleted: Bool?
 }
 
+// Behavior and wording the app sends with every update, so they can be changed
+// by an OTA (JS) update without a new App Store build. Layout and the set of
+// buttons are still native. Missing values fall back to these defaults.
+struct CocoWidgetConfig: Codable, Hashable {
+  var undoSeconds: Int = 8            // 0 hides Undo
+  var showFlash: Bool = true
+  var showSameClimb: Bool = true      // the New / Same climb toggle
+  var sameAfterAttempt: Bool = true   // switch to Same climb after an Attempt
+  var newAfterSend: Bool = true       // switch back to New climb after a Send/Flash
+  var changeResetsToNew: Bool = true  // changing grade/color switches to New climb
+  var showColors: Bool = true         // hold-color dots (indoor sessions only either way)
+  var labels: [String: String] = [:]  // see CocoWidgetConfig.label keys
+
+  func label(_ key: String, _ fallback: String) -> String {
+    if let v = labels[key], !v.isEmpty { return v }
+    return fallback
+  }
+}
+
 #if canImport(ActivityKit)
 @available(iOS 16.2, *)
 struct CocoSessionAttributes: ActivityAttributes {
@@ -52,6 +71,8 @@ struct CocoSessionAttributes: ActivityAttributes {
     var undoAvailable: Bool?
     var undoPrevious: CocoLockScreenClimb?
     var undoToken: String?
+    // From the app (OTA-tunable); nil = defaults
+    var config: CocoWidgetConfig?
   }
 
   var sessionId: String

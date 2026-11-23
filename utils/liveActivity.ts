@@ -6,7 +6,7 @@
 // Group storage; importPendingLockScreenClimbs() turns the queue into normal
 // climbs (flagged needsDetails) the next time JS runs.
 import { Platform } from 'react-native';
-import { CocoLiveActivity, PendingLockScreenClimb, LiveActivityState } from '../modules/coco-live-activity';
+import { CocoLiveActivity, PendingLockScreenClimb, LiveActivityState, LiveActivityConfig } from '../modules/coco-live-activity';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   CLIMB_TYPES, HOLD_COLORS, V_GRADES, YDS_GRADES, FONT_GRADES, FRENCH_GRADES, BRITISH_GRADES, Climb, Session,
@@ -19,6 +19,30 @@ import { isTrainingClimb } from './sessionHelpers';
 
 const LADDERS: Record<string, readonly string[]> = {
   'v-scale': V_GRADES, yds: YDS_GRADES, font: FONT_GRADES, french: FRENCH_GRADES, british: BRITISH_GRADES,
+};
+
+// Lock-screen widget behavior and wording. Sent with every start/update, so
+// changing these ships by OTA. The layout and set of buttons need an App Store build.
+export const LIVE_ACTIVITY_CONFIG: LiveActivityConfig = {
+  undoSeconds: 8,
+  showFlash: true,
+  showSameClimb: true,
+  sameAfterAttempt: true,
+  newAfterSend: true,
+  changeResetsToNew: true,
+  showColors: true,
+  labels: {
+    flash: 'Flash',
+    send: 'Send',
+    attempt: 'Attempt',
+    attemptSame: '+1 Attempt',
+    newClimb: 'New climb',
+    sameClimb: 'Same climb',
+    undo: 'Undo',
+    undone: 'Undone',
+    logged: 'Logged',
+    hint: 'Tap an outcome to log',
+  },
 };
 
 function available() {
@@ -60,6 +84,7 @@ async function buildState(session: Session, climbs: Climb[]): Promise<LiveActivi
     gradeSystem: system,
     grades,
     gradeIndex,
+    config: LIVE_ACTIVITY_CONFIG,
   };
 }
 

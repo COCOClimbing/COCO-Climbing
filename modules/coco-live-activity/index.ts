@@ -18,6 +18,23 @@ export interface LiveActivityState {
   gradeSystem: string;
   grades: string[];
   gradeIndex: number;
+  config?: LiveActivityConfig;
+}
+
+// Widget behavior and wording, sent with every start/update so an OTA update can
+// change them. Anything left out uses the widget's built-in default.
+export interface LiveActivityConfig {
+  undoSeconds?: number;        // how long Undo shows after a log; 0 hides it (max 25)
+  showFlash?: boolean;
+  showSameClimb?: boolean;     // the New / Same climb toggle
+  sameAfterAttempt?: boolean;  // switch to Same climb after an Attempt
+  newAfterSend?: boolean;      // switch back to New climb after a Send/Flash
+  changeResetsToNew?: boolean; // changing grade/color switches to New climb
+  showColors?: boolean;        // hold-color dots (indoor sessions only either way)
+  labels?: Partial<Record<
+    'flash' | 'send' | 'attempt' | 'attemptSame' | 'newClimb' | 'sameClimb' | 'undo' | 'undone' | 'logged' | 'hint',
+    string
+  >>;
 }
 
 export interface PendingLockScreenClimb {

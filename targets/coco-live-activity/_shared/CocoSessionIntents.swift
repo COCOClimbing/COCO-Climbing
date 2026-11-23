@@ -9,8 +9,10 @@ import AppIntents
 import ActivityKit
 #endif
 
-// How long the Undo button stays after a log
-private let undoSeconds: UInt64 = 8
+@available(iOS 16.2, *)
+extension CocoSessionAttributes.ContentState {
+  var cfg: CocoWidgetConfig { config ?? CocoWidgetConfig() }
+}
 
 @available(iOS 17.0, *)
 private func updateActivities(_ change: (inout CocoSessionAttributes.ContentState, CocoSessionAttributes) -> Void) async {
@@ -29,8 +31,9 @@ private func notifyApp() async {
 
 private func isSend(_ outcome: String) -> Bool { outcome == "send" || outcome == "flash" }
 
-private func summary(_ c: CocoLockScreenClimb) -> String {
-  let label = c.outcome == "flash" ? "Flash" : c.outcome == "send" ? "Send" : "Attempt"
+private func summary(_ c: CocoLockScreenClimb, _ cfg: CocoWidgetConfig) -> String {
+  let label = c.outcome == "flash" ? cfg.label("flash", "Flash")
+    : c.outcome == "send" ? cfg.label("send", "Send") : cfg.label("attempt", "Attempt")
   var parts = [c.grade]
   if let color = c.holdColorLabel { parts.append(color) }
   parts.append(c.attempts > 1 ? "\(label) ×\(c.attempts)" : label)
@@ -52,8 +55,8 @@ struct CocoStepGradeIntent: LiveActivityIntent {
     await updateActivities { state, _ in
       guard !state.grades.isEmpty else { return }
       state.gradeIndex = min(max(state.gradeIndex + step, 0), state.grades.count - 1)
-      // Changing the grade means a different climb
-      state.sameClimb = false
+      // Changing the grade usually means a different climb
+      if state.cfg.changeResetsToNew { state.sameClimb = false }
     }
     return .result()
   }
@@ -74,7 +77,7 @@ struct CocoSetHoldColorIntent: LiveActivityIntent {
     await updateActivities { state, attrs in
       // Tapping the selected color clears it
       state.colorIndex = (state.colorIndex == index || !attrs.colorIds.indices.contains(index)) ? -1 : index
-      state.sameClimb = false
+      if state.cfg.changeResetsToNew { state.sameClimb = false }
     }
     return .result()
   }
@@ -93,7 +96,7 @@ struct CocoSetSameClimbIntent: LiveActivityIntent {
 
   func perform() async throws -> some IntentResult {
     await updateActivities { state, _ in
-      state.sameClimb = same && state.current != nil
+      state.sameClimb = same && state.current != nil && state.cfg.showSameClimb
     }
     return .result()
   }
@@ -116,6 +119,7 @@ struct CocoLogClimbIntent: LiveActivityIntent {
     iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
     let now = iso.string(from: Date())
     let token = UUID().uuidString
+    var undoSeconds = 0
 
     for activity in Activity<CocoSessionAttributes>.activities {
       var state = activity.content.state
@@ -123,7 +127,9 @@ struct CocoLogClimbIntent: LiveActivityIntent {
       let previous: CocoLockScreenClimb?
       var climb: CocoLockScreenClimb
 
-      if state.sameClimb == true, var cur = state.current, outcome != "flash" {
+      let cfg = state.cfg
+      undoSeconds = max(undoSeconds, cfg.undoSeconds)
+      if cfg.showSameClimb, state.sameClimb == true, var cur = state.current, outcome != "flash" {
         // Another go on the same climb
         previous = cur
         let wasSend = isSend(cur.outcome)
@@ -155,9 +161,15 @@ struct CocoLogClimbIntent: LiveActivityIntent {
       climb = CocoLiveActivityStore.upsert(climb)
       state.current = climb
       // After an attempt you're most likely going again; after a send, onto the next one
-      state.sameClimb = !isSend(climb.outcome)
-      state.lastLogged = summary(climb)
-      state.undoAvailable = true
+      if !cfg.showSameClimb {
+        state.sameClimb = false
+      } else if isSend(climb.outcome) {
+        if cfg.newAfterSend { state.sameClimb = false }
+      } else if cfg.sameAfterAttempt {
+        state.sameClimb = true
+      }
+      state.lastLogged = summary(climb, cfg)
+      state.undoAvailable = cfg.undoSeconds > 0
       state.undoPrevious = previous
       state.undoToken = token
       await activity.update(ActivityContent(state: state, staleDate: nil))
@@ -166,7 +178,8 @@ struct CocoLogClimbIntent: LiveActivityIntent {
     await notifyApp()
 
     // Hide Undo again after a few seconds, unless something newer replaced it
-    try? await Task.sleep(nanoseconds: undoSeconds * 1_000_000_000)
+    guard undoSeconds > 0 else { return .result() }
+    try? await Task.sleep(nanoseconds: UInt64(min(undoSeconds, 25)) * 1_000_000_000)
     await updateActivities { state, _ in
       guard state.undoToken == token else { return }
       state.undoAvailable = false
