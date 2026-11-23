@@ -13,7 +13,7 @@ import {
 } from './theme';
 import {
   getAllClimbs, getAllSessions, getActiveSessionId, getLastClimbType, getLastGrade, getLastGradeSystem,
-  saveLastGrade, getCloudUserId,
+  saveLastGrade, getCloudUserId, getDeletedClimbIds, deleteClimb,
 } from './storage';
 import { isTrainingClimb } from './sessionHelpers';
 
@@ -141,51 +141,77 @@ async function doImport(): Promise<number> {
   const [[, climbsRaw], [, sessionsRaw]] = await AsyncStorage.multiGet([CLIMBS_KEY, SESSIONS_KEY]);
   const climbs: Climb[] = climbsRaw ? JSON.parse(climbsRaw) : [];
   const sessions: Session[] = sessionsRaw ? JSON.parse(sessionsRaw) : [];
-  const existingIds = new Set(climbs.map(c => c.id));
+  const tombstones = await getDeletedClimbIds();
 
-  const imported: Climb[] = [];
-  for (const p of [...pending].sort((a, b) => a.loggedAt.localeCompare(b.loggedAt))) {
-    if (existingIds.has(p.id)) continue; // already imported, the remove just didn't land
+  const changed: Climb[] = [];
+  const toDelete: string[] = [];
+  let lastNew: Climb | null = null;
+  for (const p of [...pending].sort((a, b) => a.updatedAt.localeCompare(b.updatedAt))) {
+    const idx = climbs.findIndex(c => c.id === p.id);
+    if (p.deleted) {
+      // Undone on the lock screen after the app had already imported it
+      if (idx >= 0) toDelete.push(p.id);
+      continue;
+    }
+    if (tombstones.has(p.id)) continue; // deleted in the app; don't bring it back
     const session = sessions.find(s => s.id === p.sessionId);
     if (!session) continue; // session deleted meanwhile; drop the climb
     const environment = session.environment ?? 'indoor';
-    const climb: Climb = {
-      id: p.id,
-      date: p.loggedAt,
-      sessionId: p.sessionId,
-      type: p.type as Climb['type'],
-      outcome: p.outcome,
-      styles: [],
-      environment,
-      grade: p.grade,
-      gradeSystem: p.gradeSystem as Climb['gradeSystem'],
-      attempts: 1,
-      holdColor: environment === 'indoor' ? (p.holdColor as Climb['holdColor']) : undefined,
-      needsDetails: true,
-    };
-    climbs.unshift(climb);
-    imported.push(climb);
-    if (!session.lastClimbAt || session.lastClimbAt < p.loggedAt) session.lastClimbAt = p.loggedAt;
+    const holdColor = environment === 'indoor' ? (p.holdColor as Climb['holdColor']) : undefined;
+
+    if (idx >= 0) {
+      // More goes on the same climb ("Same climb"), or an undo of one. Grade and
+      // color only change while the climber hasn't edited the climb in the app.
+      const prev = climbs[idx];
+      const updated: Climb = {
+        ...prev,
+        outcome: p.outcome,
+        attempts: p.attempts,
+        ...(prev.needsDetails ? { grade: p.grade, gradeSystem: p.gradeSystem as Climb['gradeSystem'], holdColor } : {}),
+      };
+      climbs[idx] = updated;
+      changed.push(updated);
+    } else {
+      const climb: Climb = {
+        id: p.id,
+        date: p.loggedAt,
+        sessionId: p.sessionId,
+        type: p.type as Climb['type'],
+        outcome: p.outcome,
+        styles: [],
+        environment,
+        grade: p.grade,
+        gradeSystem: p.gradeSystem as Climb['gradeSystem'],
+        attempts: p.attempts || 1,
+        holdColor,
+        needsDetails: true,
+      };
+      climbs.unshift(climb);
+      changed.push(climb);
+      lastNew = climb;
+    }
+    if (!session.lastClimbAt || session.lastClimbAt < p.updatedAt) session.lastClimbAt = p.updatedAt;
   }
 
-  if (imported.length > 0) {
+  if (changed.length > 0) {
     await AsyncStorage.multiSet([
       [CLIMBS_KEY, JSON.stringify(climbs)],
       [SESSIONS_KEY, JSON.stringify(sessions)],
     ]);
-    const last = imported[imported.length - 1];
-    await saveLastGrade(last.type, last.grade);
+    if (lastNew) await saveLastGrade(lastNew.type, lastNew.grade);
   }
-  CocoLiveActivity!.removePendingClimbs(pending.map(p => p.id));
+  // Same delete path as the app's own (tombstone + cloud)
+  for (const id of toDelete) await deleteClimb(id);
+  CocoLiveActivity!.removePendingClimbs(pending.map(p => `${p.id}:${p.rev}`));
 
   // Same cloud path as any other climb
   const userId = getCloudUserId();
-  if (userId && imported.length > 0) {
+  if (userId && changed.length > 0) {
     import('./cloudSync').then(async ({ syncClimbToCloud }) => {
-      for (const c of imported) await syncClimbToCloud(c, userId).catch(() => {});
+      for (const c of changed) await syncClimbToCloud(c, userId).catch(() => {});
     });
   }
-  return imported.length;
+  return changed.length + toDelete.length;
 }
 
 // While JS is running, import lock-screen climbs as soon as they're logged.

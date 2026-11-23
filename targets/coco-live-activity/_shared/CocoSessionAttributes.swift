@@ -9,6 +9,24 @@ import Foundation
 import ActivityKit
 #endif
 
+// A climb logged from the lock screen, as queued for the app. The same record
+// is rewritten as attempts are added ("Same climb"), and `deleted` marks an undo.
+struct CocoLockScreenClimb: Codable, Hashable {
+  var id: String
+  var sessionId: String
+  var loggedAt: String
+  var updatedAt: String
+  var rev: Int
+  var type: String
+  var grade: String
+  var gradeSystem: String
+  var holdColor: String?
+  var holdColorLabel: String?
+  var outcome: String   // "send" | "flash" | "attempt"
+  var attempts: Int
+  var deleted: Bool?
+}
+
 #if canImport(ActivityKit)
 @available(iOS 16.2, *)
 struct CocoSessionAttributes: ActivityAttributes {
@@ -26,6 +44,14 @@ struct CocoSessionAttributes: ActivityAttributes {
     var colorIndex: Int
     // "V4 · Red · Send", shown after a lock-screen log
     var lastLogged: String?
+    // The climb the next log adds to when sameClimb is on
+    var current: CocoLockScreenClimb?
+    var sameClimb: Bool?
+    // Undo for the last lock-screen log: the record before it (nil = the log
+    // created the climb, so undo deletes it). Cleared after a few seconds.
+    var undoAvailable: Bool?
+    var undoPrevious: CocoLockScreenClimb?
+    var undoToken: String?
   }
 
   var sessionId: String
@@ -46,30 +72,39 @@ enum CocoLiveActivityStore {
   static let pendingKey = "coco.liveActivity.pendingClimbs"
   // Posted in-process after a lock-screen log so JS can import it right away
   static let changedNotification = Notification.Name("CocoLiveActivityChanged")
+  private static let lock = NSLock()
 
   static var defaults: UserDefaults {
     UserDefaults(suiteName: appGroup) ?? .standard
   }
 
-  static func pendingClimbs() -> [[String: Any]] {
+  static func pendingClimbs() -> [CocoLockScreenClimb] {
     guard let data = defaults.data(forKey: pendingKey),
-          let list = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]]
+          let list = try? JSONDecoder().decode([CocoLockScreenClimb].self, from: data)
     else { return [] }
     return list
   }
 
-  static func appendPending(_ climb: [String: Any]) {
-    var list = pendingClimbs()
-    list.append(climb)
-    if let data = try? JSONSerialization.data(withJSONObject: list) {
-      defaults.set(data, forKey: pendingKey)
-    }
+  private static func save(_ list: [CocoLockScreenClimb]) {
+    if let data = try? JSONEncoder().encode(list) { defaults.set(data, forKey: pendingKey) }
   }
 
-  static func removePending(ids: Set<String>) {
-    let list = pendingClimbs().filter { !ids.contains(($0["id"] as? String) ?? "") }
-    if let data = try? JSONSerialization.data(withJSONObject: list) {
-      defaults.set(data, forKey: pendingKey)
-    }
+  // Adds the record, or replaces the queued one with the same id. Bumps rev so
+  // the app never drops a newer version it hasn't read.
+  @discardableResult
+  static func upsert(_ climb: CocoLockScreenClimb) -> CocoLockScreenClimb {
+    lock.lock(); defer { lock.unlock() }
+    var list = pendingClimbs()
+    var c = climb
+    c.rev = (list.first { $0.id == c.id }?.rev ?? c.rev) + 1
+    if let i = list.firstIndex(where: { $0.id == c.id }) { list[i] = c } else { list.append(c) }
+    save(list)
+    return c
+  }
+
+  // keys are "id:rev" — only the exact versions the app imported are removed
+  static func remove(keys: Set<String>) {
+    lock.lock(); defer { lock.unlock() }
+    save(pendingClimbs().filter { !keys.contains("\($0.id):\($0.rev)") })
   }
 }

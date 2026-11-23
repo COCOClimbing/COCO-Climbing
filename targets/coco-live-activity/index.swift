@@ -14,6 +14,7 @@ private let accent = Color(red: 0xBF / 255, green: 0x5F / 255, blue: 0x29 / 255)
 private let sendGreen = Color(red: 0x4C / 255, green: 0xAF / 255, blue: 0x72 / 255)
 private let flashYellow = Color(red: 0xF5 / 255, green: 0xC8 / 255, blue: 0x42 / 255)
 private let attemptBlue = Color(red: 0x4A / 255, green: 0x90 / 255, blue: 0xD9 / 255)
+private let chip = Color.white.opacity(0.12)
 
 private func color(hex: String) -> Color {
   var s = hex
@@ -21,6 +22,8 @@ private func color(hex: String) -> Color {
   let v = UInt64(s, radix: 16) ?? 0x888888
   return Color(red: Double((v >> 16) & 0xFF) / 255, green: Double((v >> 8) & 0xFF) / 255, blue: Double(v & 0xFF) / 255)
 }
+
+typealias CocoContext = ActivityViewContext<CocoSessionAttributes>
 
 struct CocoSessionLiveActivity: Widget {
   var body: some WidgetConfiguration {
@@ -34,13 +37,14 @@ struct CocoSessionLiveActivity: Widget {
           SessionSummary(state: context.state).padding(.leading, 4)
         }
         DynamicIslandExpandedRegion(.trailing) {
-          SessionTimer(startedAt: context.attributes.startedAt).padding(.trailing, 4)
+          HStack(spacing: 6) {
+            UndoButton(state: context.state)
+            SessionTimer(startedAt: context.attributes.startedAt)
+          }
+          .padding(.trailing, 4)
         }
         DynamicIslandExpandedRegion(.bottom) {
-          VStack(spacing: 8) {
-            GradeAndColorRow(context: context)
-            OutcomeRow()
-          }
+          Controls(context: context)
         }
       } compactLeading: {
         HStack(spacing: 3) {
@@ -63,7 +67,7 @@ struct SessionTimer: View {
     Text(startedAt, style: .timer)
       .monospacedDigit()
       .multilineTextAlignment(.trailing)
-      .frame(maxWidth: 70, alignment: .trailing)
+      .frame(maxWidth: 76, alignment: .trailing)
   }
 }
 
@@ -71,94 +75,171 @@ struct SessionSummary: View {
   let state: CocoSessionAttributes.ContentState
   var body: some View {
     VStack(alignment: .leading, spacing: 1) {
-      Text(state.climbTypeLabel.uppercased())
+      Text("\(state.climbTypeLabel.uppercased()) · \(state.climbCount) \(state.climbCount == 1 ? "CLIMB" : "CLIMBS") · \(state.sendCount) \(state.sendCount == 1 ? "SEND" : "SENDS")")
         .font(.caption2.weight(.heavy))
         .foregroundStyle(accent)
-      if let last = state.lastLogged {
-        Text("Logged \(last)").font(.caption.weight(.semibold)).foregroundStyle(sendGreen).lineLimit(1)
-      } else {
-        Text("\(state.climbCount) \(state.climbCount == 1 ? "climb" : "climbs") · \(state.sendCount) \(state.sendCount == 1 ? "send" : "sends")")
-          .font(.caption.weight(.semibold))
-          .lineLimit(1)
+        .lineLimit(1)
+      Text(state.lastLogged.map { $0 == "Undone" ? "Undone" : "Logged \($0)" } ?? "Tap an outcome to log")
+        .font(.caption.weight(.semibold))
+        .foregroundStyle(state.lastLogged == nil ? Color.white.opacity(0.6) : sendGreen)
+        .lineLimit(1)
+    }
+  }
+}
+
+struct UndoButton: View {
+  let state: CocoSessionAttributes.ContentState
+  var body: some View {
+    if state.undoAvailable == true {
+      Button(intent: CocoUndoLogIntent()) {
+        Label("Undo", systemImage: "arrow.uturn.backward")
+          .font(.caption.weight(.bold))
+          .padding(.horizontal, 10)
+          .frame(height: 26)
+          .background(Color.white.opacity(0.2), in: Capsule())
       }
+      .buttonStyle(.plain)
     }
   }
 }
 
 struct LockScreenView: View {
-  let context: ActivityViewContext<CocoSessionAttributes>
+  let context: CocoContext
   var body: some View {
-    VStack(spacing: 8) {
-      HStack(alignment: .firstTextBaseline) {
+    VStack(spacing: 6) {
+      HStack(alignment: .center, spacing: 8) {
         SessionSummary(state: context.state)
-        Spacer()
+        Spacer(minLength: 0)
+        UndoButton(state: context.state)
         SessionTimer(startedAt: context.attributes.startedAt)
-          .font(.title3.weight(.bold))
+          .font(.headline.weight(.bold))
       }
-      GradeAndColorRow(context: context)
-      OutcomeRow()
+      Controls(context: context)
     }
     .foregroundStyle(.white)
-    .padding(14)
+    .padding(.horizontal, 14)
+    .padding(.vertical, 10)
   }
 }
 
-struct GradeAndColorRow: View {
-  let context: ActivityViewContext<CocoSessionAttributes>
+struct Controls: View {
+  let context: CocoContext
+  var body: some View {
+    VStack(spacing: 6) {
+      HStack(spacing: 8) {
+        GradeStepper(context: context)
+        SameOrNewToggle(state: context.state)
+      }
+      if context.attributes.indoor {
+        ColorStrip(context: context)
+      }
+      OutcomeRow(state: context.state)
+    }
+  }
+}
+
+struct GradeStepper: View {
+  let context: CocoContext
   var body: some View {
     let state = context.state
-    let attrs = context.attributes
-    let grade = state.grades.indices.contains(state.gradeIndex) ? state.grades[state.gradeIndex] : "–"
-    HStack(spacing: 8) {
-      HStack(spacing: 0) {
-        Button(intent: CocoStepGradeIntent(step: -1)) {
-          Image(systemName: "minus").font(.body.bold()).frame(width: 40, height: 34)
-        }
-        .buttonStyle(.plain)
-        .disabled(state.gradeIndex <= 0)
-        Text(grade)
-          .font(.title3.weight(.heavy))
-          .monospacedDigit()
-          .frame(minWidth: 54)
-          .contentTransition(.numericText())
-        Button(intent: CocoStepGradeIntent(step: 1)) {
-          Image(systemName: "plus").font(.body.bold()).frame(width: 40, height: 34)
-        }
-        .buttonStyle(.plain)
-        .disabled(state.gradeIndex >= state.grades.count - 1)
+    let same = state.sameClimb == true && state.current != nil
+    // On "Same climb" the stepper shows that climb's grade
+    let grade = same ? state.current!.grade
+      : (state.grades.indices.contains(state.gradeIndex) ? state.grades[state.gradeIndex] : "–")
+    HStack(spacing: 0) {
+      Button(intent: CocoStepGradeIntent(step: -1)) {
+        Image(systemName: "minus").font(.callout.bold()).frame(width: 36, height: 28)
       }
-      .background(Color.white.opacity(0.12), in: Capsule())
+      .buttonStyle(.plain)
+      .disabled(state.gradeIndex <= 0)
+      Text(grade)
+        .font(.title3.weight(.heavy))
+        .monospacedDigit()
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
+        .frame(minWidth: 50)
+      Button(intent: CocoStepGradeIntent(step: 1)) {
+        Image(systemName: "plus").font(.callout.bold()).frame(width: 36, height: 28)
+      }
+      .buttonStyle(.plain)
+      .disabled(state.gradeIndex >= state.grades.count - 1)
+    }
+    .background(chip, in: Capsule())
+  }
+}
 
-      if attrs.indoor {
-        let has = attrs.colorIds.indices.contains(state.colorIndex)
-        Button(intent: CocoCycleHoldColorIntent()) {
-          HStack(spacing: 6) {
-            Circle()
-              .fill(has ? color(hex: attrs.colorHexes[state.colorIndex]) : Color.clear)
-              .overlay(Circle().strokeBorder(Color.white.opacity(has ? 0.35 : 0.6), style: StrokeStyle(lineWidth: 1.5, dash: has ? [] : [3, 2])))
-              .frame(width: 18, height: 18)
-            Text(has ? attrs.colorLabels[state.colorIndex] : "Color")
-              .font(.subheadline.weight(.semibold))
-              .lineLimit(1)
-          }
-          .padding(.horizontal, 12)
-          .frame(maxWidth: .infinity, minHeight: 34)
-          .background(Color.white.opacity(0.12), in: Capsule())
+// "New climb" logs a fresh entry; "Same climb" adds a go to the last one
+struct SameOrNewToggle: View {
+  let state: CocoSessionAttributes.ContentState
+  var body: some View {
+    let hasCurrent = state.current != nil
+    let same = state.sameClimb == true && hasCurrent
+    HStack(spacing: 2) {
+      Button(intent: CocoSetSameClimbIntent(same: false)) {
+        segment("New climb", selected: !same)
+      }
+      .buttonStyle(.plain)
+      Button(intent: CocoSetSameClimbIntent(same: true)) {
+        segment("Same climb", selected: same)
+      }
+      .buttonStyle(.plain)
+      .disabled(!hasCurrent)
+      .opacity(hasCurrent ? 1 : 0.4)
+    }
+    .padding(2)
+    .background(chip, in: Capsule())
+  }
+
+  private func segment(_ text: String, selected: Bool) -> some View {
+    Text(text)
+      .font(.caption.weight(.bold))
+      .lineLimit(1)
+      .minimumScaleFactor(0.8)
+      .foregroundStyle(selected ? Color.black : Color.white)
+      .frame(maxWidth: .infinity, minHeight: 24)
+      .background(selected ? Color.white : Color.clear, in: Capsule())
+  }
+}
+
+// Every hold color as a dot: one tap picks it, tapping it again clears it
+struct ColorStrip: View {
+  let context: CocoContext
+  var body: some View {
+    let attrs = context.attributes
+    let state = context.state
+    let same = state.sameClimb == true && state.current != nil
+    let selectedId = same ? state.current!.holdColor
+      : (attrs.colorIds.indices.contains(state.colorIndex) ? attrs.colorIds[state.colorIndex] : nil)
+    HStack(spacing: 0) {
+      ForEach(attrs.colorIds.indices, id: \.self) { i in
+        let selected = attrs.colorIds[i] == selectedId
+        Button(intent: CocoSetHoldColorIntent(index: i)) {
+          Circle()
+            .fill(color(hex: attrs.colorHexes[i]))
+            .overlay(Circle().strokeBorder(Color.white.opacity(0.35), lineWidth: 1))
+            .frame(width: selected ? 20 : 16, height: selected ? 20 : 16)
+            .padding(2)
+            .overlay(Circle().strokeBorder(selected ? Color.white : Color.clear, lineWidth: 2))
+            .frame(maxWidth: .infinity, minHeight: 24)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-      } else {
-        Spacer(minLength: 0)
       }
     }
   }
 }
 
 struct OutcomeRow: View {
+  let state: CocoSessionAttributes.ContentState
   var body: some View {
+    let same = state.sameClimb == true && state.current != nil
     HStack(spacing: 8) {
+      // You can't flash a climb you've already tried
       OutcomeButton(outcome: "flash", label: "Flash", tint: flashYellow)
+        .disabled(same)
+        .opacity(same ? 0.35 : 1)
       OutcomeButton(outcome: "send", label: "Send", tint: sendGreen)
-      OutcomeButton(outcome: "attempt", label: "Attempt", tint: attemptBlue)
+      OutcomeButton(outcome: "attempt", label: same ? "+1 Attempt" : "Attempt", tint: attemptBlue)
     }
   }
 }
@@ -171,8 +252,10 @@ struct OutcomeButton: View {
     Button(intent: CocoLogClimbIntent(outcome: outcome)) {
       Text(label)
         .font(.subheadline.weight(.bold))
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
         .foregroundStyle(.black)
-        .frame(maxWidth: .infinity, minHeight: 34)
+        .frame(maxWidth: .infinity, minHeight: 30)
         .background(tint, in: Capsule())
     }
     .buttonStyle(.plain)

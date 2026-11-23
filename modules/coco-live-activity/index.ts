@@ -24,11 +24,16 @@ export interface PendingLockScreenClimb {
   id: string;
   sessionId: string;
   loggedAt: string;
+  updatedAt: string;
+  rev: number;
   type: string;
   grade: string;
   gradeSystem: string;
   outcome: 'send' | 'flash' | 'attempt';
   holdColor?: string;
+  holdColorLabel?: string;
+  attempts: number;
+  deleted?: boolean; // undone on the lock screen
 }
 
 interface NativeModule {
@@ -38,7 +43,7 @@ interface NativeModule {
   end(): Promise<void>;
   currentSessionId(): string | null;
   getPendingClimbs(): string;
-  removePendingClimbs(ids: string[]): void;
+  removePendingClimbs(keys: string[]): void; // "id:rev"
   addListener(event: 'onChange', cb: () => void): { remove(): void };
 }
 

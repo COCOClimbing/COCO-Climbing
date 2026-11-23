@@ -112,12 +112,13 @@ public class CocoLiveActivityModule: Module {
     // Lock-screen climbs not yet imported, as a JSON array string
     Function("getPendingClimbs") { () -> String in
       let list = CocoLiveActivityStore.pendingClimbs()
-      guard let data = try? JSONSerialization.data(withJSONObject: list) else { return "[]" }
+      guard let data = try? JSONEncoder().encode(list) else { return "[]" }
       return String(data: data, encoding: .utf8) ?? "[]"
     }
 
-    Function("removePendingClimbs") { (ids: [String]) in
-      CocoLiveActivityStore.removePending(ids: Set(ids))
+    // keys are "id:rev", so a version updated after the app read it stays queued
+    Function("removePendingClimbs") { (keys: [String]) in
+      CocoLiveActivityStore.remove(keys: Set(keys))
     }
   }
 
@@ -125,16 +126,18 @@ public class CocoLiveActivityModule: Module {
   private static func merge(_ p: StateParams, into current: CocoSessionAttributes.ContentState?) -> CocoSessionAttributes.ContentState {
     let sameLadder = current.map { $0.grades == p.grades && $0.gradeSystem == p.gradeSystem } ?? false
     let gradeIndex = sameLadder ? current!.gradeIndex : p.gradeIndex
-    return CocoSessionAttributes.ContentState(
-      climbCount: p.climbCount,
-      sendCount: p.sendCount,
-      climbType: p.climbType,
-      climbTypeLabel: p.climbTypeLabel,
-      gradeSystem: p.gradeSystem,
-      grades: p.grades,
-      gradeIndex: min(max(gradeIndex, 0), max(p.grades.count - 1, 0)),
-      colorIndex: current?.colorIndex ?? -1,
-      lastLogged: current?.lastLogged
+    // Everything the lock screen owns (color, current climb, undo, …) is kept
+    var s = current ?? CocoSessionAttributes.ContentState(
+      climbCount: 0, sendCount: 0, climbType: p.climbType, climbTypeLabel: p.climbTypeLabel,
+      gradeSystem: p.gradeSystem, grades: p.grades, gradeIndex: 0, colorIndex: -1, lastLogged: nil
     )
+    s.climbCount = p.climbCount
+    s.sendCount = p.sendCount
+    s.climbType = p.climbType
+    s.climbTypeLabel = p.climbTypeLabel
+    s.gradeSystem = p.gradeSystem
+    s.grades = p.grades
+    s.gradeIndex = min(max(gradeIndex, 0), max(p.grades.count - 1, 0))
+    return s
   }
 }
