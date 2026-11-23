@@ -161,7 +161,12 @@ export function triggerFeedRefresh() { _onFeedRefresh?.(); }
 // string = ID of the currently open session
 let _activeSessionId: string | null = null;
 export function setActiveSessionId(id: string | null) {
+  const changed = _activeSessionId !== id;
   _activeSessionId = id;
+  // Lock-screen Live Activity follows the active session
+  if (changed) {
+    import('./liveActivity').then(la => (id ? la.startLiveActivity(id) : la.endLiveActivity())).catch(() => {});
+  }
   // Persist so the session survives the app being killed and reopened
   if (id) {
     AsyncStorage.setItem(KEYS.ACTIVE_SESSION_ID, id).catch(() => {});
@@ -174,12 +179,18 @@ export function getActiveSessionId(): string | null { return _activeSessionId; }
 // Called once on app load. Reads the persisted active session ID from disk,
 // validates the 1.5-hour lapse rule, and restores or clears _activeSessionId.
 export async function restoreActiveSession(): Promise<void> {
+  // Climbs logged from the lock screen come in first, so they count as
+  // activity for the 1.5-hour idle check below.
+  const la = await import('./liveActivity').catch(() => null);
+  await la?.importPendingLockScreenClimbs().catch(() => 0);
+
   if (_activeSessionId) return; // already set (e.g. in-process restart)
   const stored = await AsyncStorage.getItem(KEYS.ACTIVE_SESSION_ID);
-  if (!stored) return;
+  if (!stored) { la?.syncLiveActivity().catch(() => {}); return; }
 
   _activeSessionId = stored; // temporarily set so getValidActiveSessionId can check it
   await getValidActiveSessionId(); // validates and clears _activeSessionId + storage if expired
+  la?.syncLiveActivity().catch(() => {});
 }
 
 // endedAt defaults to now; the idle auto-end passes the last climb's time instead.
@@ -281,6 +292,11 @@ export async function saveClimb(climb: Climb): Promise<void> {
     await AsyncStorage.setItem(KEYS.CLIMBS, JSON.stringify(climbs));
   }
 
+  if (_activeSessionId && climb.sessionId === _activeSessionId) {
+    const sid = _activeSessionId;
+    import('./liveActivity').then(la => la.refreshLiveActivity(sid)).catch(() => {});
+  }
+
   // Cloud sync (fire and forget)
   if (_cloudUserId) {
     const userId = _cloudUserId;
@@ -296,6 +312,11 @@ export async function deleteClimb(id: string): Promise<void> {
   await addToTombstone(KEYS.DELETED_CLIMB_IDS, id);
 
   await addPendingDelete({ type: 'climb', id });
+
+  if (_activeSessionId) {
+    const sid = _activeSessionId;
+    import('./liveActivity').then(la => la.refreshLiveActivity(sid)).catch(() => {});
+  }
 
   if (_cloudUserId) {
     import('./cloudSync').then(({ deleteClimbFromCloud }) =>
@@ -429,7 +450,11 @@ export async function deleteSession(id: string): Promise<void> {
 export async function bulkSaveClimbs(incoming: Climb[]): Promise<void> {
   const existing = await getAllClimbs();
   const map = new Map(existing.map(c => [c.id, c]));
-  for (const c of incoming) map.set(c.id, c);
+  // needsDetails (lock-screen climbs) is local-only; keep it through a cloud merge
+  for (const c of incoming) {
+    const prev = map.get(c.id);
+    map.set(c.id, prev?.needsDetails && c.needsDetails === undefined ? { ...c, needsDetails: true } : c);
+  }
   await AsyncStorage.setItem(KEYS.CLIMBS, JSON.stringify([...map.values()]));
 }
 

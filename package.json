@@ -48,6 +48,7 @@
   "devDependencies": {
     "@aws-sdk/client-s3": "^3.1063.0",
     "@babel/core": "^7.24.0",
+    "@bacons/apple-targets": "^5.0.0",
     "@types/react": "~19.2.10",
     "babel-preset-expo": "~55.0.8",
     "eas-cli": "^20.3.0",

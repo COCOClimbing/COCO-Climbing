@@ -33,9 +33,16 @@
         "NSUserNotificationsUsageDescription": "COCO notifies you when friends tag you in a climbing session.",
         "ITSAppUsesNonExemptEncryption": false,
         "FacebookAppID": "2188945488595075",
-        "FacebookDisplayName": "COCO"
+        "FacebookDisplayName": "COCO",
+        "NSSupportsLiveActivities": true
       },
-      "buildNumber": "16"
+      "buildNumber": "16",
+      "entitlements": {
+        "com.apple.security.application-groups": [
+          "group.com.cococlimbing.app"
+        ]
+      },
+      "appleTeamId": "LRML2QBCBV"
     },
     "android": {
       "versionCode": 1,
@@ -61,7 +68,8 @@
           "sounds": []
         }
       ],
-      "expo-sharing"
+      "expo-sharing",
+      "@bacons/apple-targets"
     ],
     "extra": {
       "eas": {

@@ -54,6 +54,13 @@ export default function ClimbCard({ climb, onPress, compact, onIncrementAttempts
         )}
         {!isTraining && (
           <View style={styles.badgeGroup}>
+            {/* Logged from the lock screen: notes, route name and media still to add */}
+            {climb.needsDetails && (
+              <View style={[styles.projectPill, { backgroundColor: colors.textSecondary + '22' }]}>
+                <Ionicons name="lock-closed" size={10} color={colors.textSecondary} />
+                <Text style={[styles.projectPillText, { color: colors.textSecondary }]}>Add details</Text>
+              </View>
+            )}
             {/* Marks an attempt/send on one of the climber's own projects */}
             {(climb.projectId || climb.projectName) && (
               <View style={[styles.projectPill, { backgroundColor: colors.accent + '20' }]}>
