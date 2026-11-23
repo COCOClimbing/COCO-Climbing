@@ -106,19 +106,36 @@ struct UndoButton: View {
 struct LockScreenView: View {
   let context: CocoContext
   var body: some View {
-    VStack(spacing: 6) {
-      HStack(alignment: .center, spacing: 8) {
-        SessionSummary(state: context.state)
-        Spacer(minLength: 0)
-        UndoButton(state: context.state)
-        SessionTimer(startedAt: context.attributes.startedAt)
-          .font(.headline.weight(.bold))
+    ZStack {
+      TapCatcher()
+      VStack(spacing: 6) {
+        HStack(alignment: .center, spacing: 8) {
+          SessionSummary(state: context.state)
+          Spacer(minLength: 0)
+          UndoButton(state: context.state)
+          SessionTimer(startedAt: context.attributes.startedAt)
+            .font(.headline.weight(.bold))
+        }
+        Controls(context: context)
       }
-      Controls(context: context)
+      .foregroundStyle(.white)
+      .padding(.horizontal, 14)
+      .padding(.vertical, 10)
     }
-    .foregroundStyle(.white)
-    .padding(.horizontal, 14)
-    .padding(.vertical, 10)
+  }
+}
+
+// A do-nothing button filling the card behind the controls, so a tap that
+// misses them doesn't open (and unlock into) the app.
+struct TapCatcher: View {
+  var body: some View {
+    Button(intent: CocoIgnoreTapIntent()) {
+      Rectangle()
+        .fill(Color.white.opacity(0.001))
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
   }
 }
 

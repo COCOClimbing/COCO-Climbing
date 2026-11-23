@@ -216,3 +216,17 @@ struct CocoUndoLogIntent: LiveActivityIntent {
     return .result()
   }
 }
+
+// Sits behind the whole lock-screen card. iOS opens the app (unlocking) when
+// a tap misses every button, so this catches those taps and does nothing.
+@available(iOS 17.0, *)
+struct CocoIgnoreTapIntent: LiveActivityIntent {
+  static var title: LocalizedStringResource = "Ignore tap"
+  static var isDiscoverable: Bool = false
+
+  init() {}
+
+  func perform() async throws -> some IntentResult {
+    .result()
+  }
+}
