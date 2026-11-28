@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import Svg, { Path, Rect, Text as SvgText, G } from 'react-native-svg';
+import Svg, { Path, Rect, Text as SvgText, G, Ellipse, Circle } from 'react-native-svg';
 import { BadgeId, TrophyIcon, BADGE_INFO, Trophy } from '../utils/achievements';
 import { FONTS, SPACING } from '../utils/theme';
 import { CARD_BANNER_HEIGHT } from './StreakBadge';
@@ -13,9 +13,13 @@ const TROPHY_DARK = '#A97C1F';
 const TROPHY_SHINE = '#F6D57A';
 const LOCKED = '#8C8C86';
 
+// Carabiner centreline in its 308×384 box: wide rounded top, narrow bottom,
+// straight spine on the right
+const CARABINER = 'M235 300 L235 90 C235 45 200 28 160 30 C100 34 45 62 42 108 C40 150 85 290 108 322 C122 343 148 352 175 347 C212 340 235 325 235 300 Z';
+
 const GLYPH = { stroke: '#FFFFFF', strokeWidth: 2.6, fill: 'none', strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
 
-function Glyph({ icon }: { icon: TrophyIcon }) {
+function Glyph({ icon, cup }: { icon: TrophyIcon; cup: string }) {
   switch (icon.kind) {
     case 'number': {
       const digits = String(icon.value).length;
@@ -28,17 +32,29 @@ function Glyph({ icon }: { icon: TrophyIcon }) {
     }
     case 'chalk':
       return (
-        <G {...GLYPH}>
-          <Path d="M41 27 H59 L57 44 Q56.5 47 53.5 47 H46.5 Q43.5 47 43 44 Z" />
-          <Path d="M40.5 27 Q50 23.5 59.5 27" />
-          <Path d="M50 15 V19 M42 17 L44 20.5 M58 17 L56 20.5" />
+        // Chalk bucket from the artwork: oval rim, body widening to a rounded
+        // base, clip loop on the right, chalk rays above. Drawn in a 410×410
+        // box, then scaled into the cup.
+        <G transform="translate(50 33) scale(0.1) translate(-205 -200)" fill="none" stroke="#FFFFFF" strokeWidth={24} strokeLinecap="round" strokeLinejoin="round">
+          <Path d="M205 44 V76 M122 62 L141 89 M288 62 L269 89" />
+          <Ellipse cx={205} cy={136} rx={84} ry={19} />
+          <Path d="M124 142 L108 288 C104 330 132 354 172 354 H238 C278 354 306 330 302 288 L286 142" />
+          <Path d="M294 186 L316 191 L311 226" strokeWidth={18} />
+          <Circle cx={311} cy={228} r={9} fill="#FFFFFF" stroke="none" />
         </G>
       );
     case 'carabiner':
+      // Locking pear carabiner drawn as a hollow rod (a wide white stroke with
+      // a cup-coloured stroke down its middle), tilted like the artwork.
+      // Drawn in a 308×384 box, then scaled into the cup.
       return (
-        <G {...GLYPH}>
-          <Rect x={42} y={16} width={16} height={32} rx={8} transform="rotate(32 50 32)" />
-          <Path d="M53 37 L47 43" strokeWidth={4} />
+        <G transform="translate(50 34) rotate(38) scale(0.095) translate(-154 -192)" fill="none" strokeLinecap="round" strokeLinejoin="round">
+          <Path d={CARABINER} stroke="#FFFFFF" strokeWidth={52} />
+          <Path d={CARABINER} stroke={cup} strokeWidth={22} />
+          {/* Locking sleeve and its two collars on the spine */}
+          <Rect x={218} y={118} width={34} height={22} rx={3} fill={cup} stroke="#FFFFFF" strokeWidth={14} />
+          <Rect x={218} y={252} width={34} height={22} rx={3} fill={cup} stroke="#FFFFFF" strokeWidth={14} />
+          <Rect x={200} y={140} width={70} height={112} rx={8} fill={cup} stroke="#FFFFFF" strokeWidth={14} />
         </G>
       );
     case 'check':
@@ -92,7 +108,7 @@ export function TrophyIconView({ icon, size = 64, locked = false, cropped = fals
           {`${icon.weeks} WK`}
         </SvgText>
       )}
-      <Glyph icon={icon} />
+      <Glyph icon={icon} cup={fill} />
     </Svg>
   );
 }
