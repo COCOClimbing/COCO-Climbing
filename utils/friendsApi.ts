@@ -1,4 +1,5 @@
 import { supabase } from './supabase';
+import { awardsFromIds, BadgeId, Trophy } from './achievements';
 import { Image } from 'react-native';
 import { isDeadMediaUrl } from './cloudSync';
 import { getGradeDifficulty } from './theme';
@@ -589,6 +590,17 @@ export async function getFriendAllClimbs(friendId: string): Promise<any[]> {
     .eq('user_id', friendId)
     .order('date', { ascending: false });
   return data ?? [];
+}
+
+// Stored awards (supabase_session_awards.sql) for these sessions, ready for
+// the cards. RLS only returns sessions this viewer can already see.
+export async function getSessionAwards(sessionIds: string[]): Promise<Record<string, { badges: BadgeId[]; trophies: Trophy[] }>> {
+  const out: Record<string, { badges: BadgeId[]; trophies: Trophy[] }> = {};
+  if (sessionIds.length === 0) return out;
+  const { data, error } = await supabase.from('session_awards').select('session_id, awards').in('session_id', sessionIds);
+  if (error || !data) return out;
+  for (const r of data as any[]) out[r.session_id] = awardsFromIds(r.awards);
+  return out;
 }
 
 // Get friendship status between two users (directional: from userId's perspective)

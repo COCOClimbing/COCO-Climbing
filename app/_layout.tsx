@@ -23,6 +23,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { ThemeProvider, useTheme } from '../utils/ThemeContext';
 import { NavigationProvider, useNav } from '../utils/NavigationContext';
 import { AuthProvider, useAuth } from '../utils/AuthContext';
+import AchievementCelebration from '../components/AchievementCelebration';
 import { HeaderScrollProvider, useHeaderScrollContext, TabActiveContext } from '../utils/HeaderScroll';
 import AppHeader from '../components/AppHeader';
 import AdminFeedScreen from '../components/AdminFeedScreen';
@@ -284,6 +285,7 @@ function AppShell({ onReady }: { onReady: () => void }) {
         </View>
         <BottomTabBar />
       </SafeAreaView>
+      <AchievementCelebration />
     </View>
   );
 }

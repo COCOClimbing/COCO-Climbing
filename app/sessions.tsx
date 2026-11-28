@@ -1,5 +1,7 @@
 import React, { useState, useCallback, useEffect, useRef, useMemo } from 'react';
 import { sessionStreakMap, streakBandWeeks } from '../utils/streaks';
+import { computeAchievements } from '../utils/achievements';
+import { SessionAwards } from '../components/AchievementIcons';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, TextInput, TextInputProps, Modal, Alert, Dimensions, Image, KeyboardAvoidingView, Platform, Keyboard, KeyboardEvent, Animated, Easing, ActivityIndicator } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import * as FileSystem from 'expo-file-system/legacy';
@@ -339,6 +341,15 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
   // Streak banners: one per 2+ week streak, on the first session of its last week
   const streakBySession = useMemo(
     () => sessionStreakMap(days.filter(d => d.climbs.length > 0).map(d => ({ id: d.sessionId, date: d.date, startedAt: d.startedAt }))),
+    [days],
+  );
+
+  // Medals per session (gold needs every earlier session, which `days` has)
+  const { badgesBySession, trophiesBySession } = useMemo(
+    () => computeAchievements(
+      days.flatMap(d => d.climbs),
+      days.map(d => ({ id: d.sessionId, date: d.date, startedAt: d.startedAt })),
+    ),
     [days],
   );
 
@@ -1265,6 +1276,8 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
             <SessionStatsBlock day={day} />
           </View>
 
+          <SessionAwards badges={badgesBySession[day.sessionId]} trophies={trophiesBySession[day.sessionId]} colors={colors} style={{ marginBottom: SPACING.md }} />
+
           {/* Climbs — first, so opening a past session shows its data before the edit panels */}
           {displayClimbs.length === 0 ? (
             <Text style={[styles.noClimbs, { color: colors.textMuted }]}>No climbs logged yet</Text>
@@ -1473,6 +1486,8 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
                     currentUserId={user?.id}
                     myAvatar={localAvatarUri ?? avatarUrl}
                     streakWeeks={streakBySession[day.sessionId]}
+                    badges={badgesBySession[day.sessionId]}
+                    trophies={trophiesBySession[day.sessionId]}
                     onEdit={() => setSelectedDay(day)}
                     onShare={() => setShareDay(day)}
                     onViewProfile={viewFriendProfile}

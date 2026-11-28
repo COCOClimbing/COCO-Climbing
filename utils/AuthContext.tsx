@@ -241,6 +241,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       console.warn('Sync error:', e);
     } finally {
       setInitialSyncSettled(true);
+      // History is on the phone now: trophies already earned shouldn't celebrate
+      import('./achievementWatcher').then(({ primeAchievements }) => primeAchievements()).catch(() => {});
+      // Uploads (or backfills) this user's session awards for friends' feeds
+      import('./awardsSync').then(({ syncMyAwards }) => syncMyAwards()).catch(() => {});
       // Sessions/Stats screens may have skipped their own refresh while sync
       // was in flight (see the isInitialSyncSettled() guard in sessions.tsx);
       // now that local storage is consistent, make sure they pick it up.

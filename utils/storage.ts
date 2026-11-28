@@ -201,6 +201,9 @@ export async function endSession(id: string, endedAt?: string): Promise<void> {
 
   sessions[idx] = { ...session, endedAt: endedAt ?? new Date().toISOString(), location };
   await AsyncStorage.setItem(KEYS.SESSIONS, JSON.stringify(sessions));
+
+  // Celebrations wait for the session to end (this also runs on idle auto-end)
+  import('./achievementWatcher').then(({ checkForNewAchievements }) => checkForNewAchievements()).catch(() => {});
 }
 
 // Matches SESSION_IDLE_MS in friendsApi and the server's end_idle_sessions job
@@ -288,6 +291,11 @@ export async function saveClimb(climb: Climb): Promise<void> {
       syncClimbToCloud(climb, userId).catch(() => {})
     );
   }
+
+  // Trophies/badges this save earned, and the stored copy friends' feeds read
+  // (lazy imports: both modules read storage)
+  import('./achievementWatcher').then(({ checkForNewAchievements }) => checkForNewAchievements()).catch(() => {});
+  import('./awardsSync').then(({ syncMyAwards }) => syncMyAwards()).catch(() => {});
 }
 
 export async function deleteClimb(id: string): Promise<void> {
@@ -304,6 +312,7 @@ export async function deleteClimb(id: string): Promise<void> {
         .catch(() => {})
     );
   }
+  import('./awardsSync').then(({ syncMyAwards }) => syncMyAwards()).catch(() => {});
 }
 
 export async function getClimbsBySession(sessionId: string): Promise<Climb[]> {
@@ -422,6 +431,7 @@ export async function deleteSession(id: string): Promise<void> {
         .catch(() => {})
     );
   }
+  import('./awardsSync').then(({ syncMyAwards }) => syncMyAwards()).catch(() => {});
 }
 
 // ─── Bulk saves (used by cloud sync to avoid O(n) read/write loops) ──────────

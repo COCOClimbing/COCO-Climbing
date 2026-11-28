@@ -4,6 +4,8 @@ import {
 } from 'react-native';
 import { PhotoGroup, useGroupedPhoto, preloadPhotos } from './PhotoGroup';
 import { StreakBanner } from './StreakBadge';
+import { AchievementsStat } from './AchievementIcons';
+import { BadgeId, Trophy } from '../utils/achievements';
 import { Ionicons } from '@expo/vector-icons';
 import ShakaIcon from './ShakaIcon';
 import { FONTS, SPACING, CLIMB_TYPES } from '../utils/theme';
@@ -171,10 +173,12 @@ interface SessionCardProps {
   onViewProfile: (profile: { id: string; name: string; username: string; avatar_url: string | null }) => void;
   condensed?: boolean;
   streakWeeks?: number; // first session of a 2+ week streak's last week
+  badges?: BadgeId[];   // medals this session earned (utils/achievements.ts)
+  trophies?: Trophy[];  // trophies won in this session
 }
 
 export default function SessionCard({
-  day, colors, currentUserId, myAvatar, onEdit, onShare, onViewProfile, condensed = false, streakWeeks,
+  day, colors, currentUserId, myAvatar, onEdit, onShare, onViewProfile, condensed = false, streakWeeks, badges, trophies,
 }: SessionCardProps) {
   const { sends, hardest, projecting, gradedCount, training } = sessionStats(day);
   // Header matches the Activity feed: "Yesterday at 3:29 PM · Indoor".
@@ -369,7 +373,8 @@ export default function SessionCard({
       )}
 
       {/* Stats */}
-      <View style={styles.cardStatsRow}>
+      {/* Tapping the stats opens the session, like View climbs */}
+      <TouchableOpacity style={styles.cardStatsRow} onPress={condensed ? undefined : onEdit} disabled={condensed} activeOpacity={0.75}>
         {projecting ? (
           <Text style={[styles.cardStatNum, { color: colors.accent, textAlign: 'left', fontFamily: FONTS.family.semibold }]}>Projecting</Text>
         ) : (
@@ -403,9 +408,15 @@ export default function SessionCard({
                 </View>
               </>
             )}
+            {(badges?.length || trophies?.length) ? (
+              <>
+                <View style={[styles.cardStatDivider, { backgroundColor: colors.border }]} />
+                <AchievementsStat badges={badges} trophies={trophies} colors={colors} styles={styles} />
+              </>
+            ) : null}
           </>
         )}
-      </View>
+      </TouchableOpacity>
 
       {!condensed && streakWeeks ? (
         <StreakBanner weeks={streakWeeks} name="" isSelf colors={colors} />

@@ -1,5 +1,8 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { sessionStreakMap, computeStreak, MIN_STREAK_WEEKS } from '../utils/streaks';
+import { computeAchievements, achClimbFromRow, AchSession, AchClimb, BadgeId, Trophy } from '../utils/achievements';
+import TrophyCase from '../components/TrophyCase';
+import { AchievementsStat, SessionAwards } from '../components/AchievementIcons';
 import { StreakChip, StreakBanner } from '../components/StreakBadge';
 import {
   View,
@@ -70,6 +73,7 @@ import {
   getFriendsRecentClimbsBatch,
   getFriendsRecentSessionsBatch,
   getFriendAllClimbs,
+  getSessionAwards,
   getFriendshipStatus,
   getTaggedSessions,
   getFriendCounts,
@@ -204,9 +208,10 @@ function ProfileAvatar({ name, avatarUrl, size, colors }: { name: string; avatar
   );
 }
 
-type FriendTab = 'progress' | 'activities' | 'gallery';
+type FriendTab = 'progress' | 'activities' | 'trophies' | 'gallery';
 const FRIEND_TABS: UnderlineTab<FriendTab>[] = [
   { id: 'progress',   label: 'Progress',   icon: 'stats-chart-outline', iconActive: 'stats-chart' },
+  { id: 'trophies',   label: 'Awards',     icon: 'trophy-outline',      iconActive: 'trophy' },
   { id: 'activities', label: 'Sessions',   icon: 'list-outline',        iconActive: 'list' },
   { id: 'gallery',    label: 'Gallery',    icon: 'grid-outline',        iconActive: 'grid' },
 ];
@@ -289,6 +294,18 @@ function FriendDetailView({
   const [profileTab, setProfileTab] = useState<FriendTab>('progress');
   const tabSwipe = useTabSwipe<FriendTab>(FRIEND_TABS.map(t => t.id), profileTab, setProfileTab);
   const [galleryUris, setGalleryUris] = useState<string[] | null>(null);
+
+  // Trophies from the climbs the profile already loads. Session dates come
+  // from the climbs too (RLS already decides which of them this viewer sees).
+  const achievements = useMemo(() => {
+    if (loadingClimbs) return null;
+    const rows = climbs.map(achClimbFromRow);
+    const sessions = new Map<string, AchSession>();
+    for (const c of rows) {
+      if (c.sessionId && !sessions.has(c.sessionId)) sessions.set(c.sessionId, { id: c.sessionId, date: c.date });
+    }
+    return computeAchievements(rows, [...sessions.values()]);
+  }, [climbs, loadingClimbs]);
 
   // Gallery photos load the first time the tab is opened (they need the
   // climb list, which loads with the profile).
@@ -764,6 +781,8 @@ function FriendDetailView({
                 emptyText={isSelf ? 'Photos you add to sessions and climbs show up here.' : `${friend.name} hasn't shared any photos yet.`}
               />
             </View>
+          ) : profileTab === 'trophies' ? (
+            <TrophyCase achievements={achievements} isSelf={isSelf} />
           ) : profileTab === 'progress' ? (
           <View style={[detailStyles.statsWrapper, { marginTop: SPACING.lg }]}>
             {/* ── Avg grade per session ── */}
@@ -823,6 +842,8 @@ function FriendDetailView({
                       key={day.sessionId}
                       day={day}
                       streakWeeks={ownStreaks[day.sessionId]}
+                      badges={achievements?.badgesBySession[day.sessionId]}
+                      trophies={achievements?.trophiesBySession[day.sessionId]}
                       colors={colors}
                       currentUserId={user?.id}
                       myAvatar={myAvatar}
@@ -853,6 +874,8 @@ function FriendDetailView({
                       displayGrade={displayGrade}
                       onShare={() => setShareFriendEntry(entry)}
                       onViewProfile={handleViewProfile}
+                      badges={entry.sessionId ? achievements?.badgesBySession[entry.sessionId] : undefined}
+                      trophies={entry.sessionId ? achievements?.trophiesBySession[entry.sessionId] : undefined}
                     />
                   ))}
                   {loadingMoreSessions && <ActivityIndicator color={colors.accent} style={{ marginVertical: SPACING.lg }} />}
@@ -1033,6 +1056,22 @@ export default function FriendsScreen() {
 
   // Activity feed state
   const [activityFeed, setActivityFeed] = useState<SessionSummary[]>([]);
+  // What each feed session earned, filled in after the feed shows. Your own
+  // posts come from your local history; everyone else's from session_awards
+  // (one query for just these posts — see utils/awardsSync.ts).
+  const [feedAch, setFeedAch] = useState<Record<string, { badges?: BadgeId[]; trophies?: Trophy[] }>>({});
+
+  async function loadFeedAchievements(entries: SessionSummary[], ownClimbs: AchClimb[], ownSessions: AchSession[]) {
+    const map: Record<string, { badges?: BadgeId[]; trophies?: Trophy[] }> = {};
+    const own = entries.filter(e => e.sessionId && e.friend.id === user?.id);
+    if (own.length) {
+      const a = computeAchievements(ownClimbs, ownSessions);
+      for (const e of own) map[e.sessionId!] = { badges: a.badgesBySession[e.sessionId!], trophies: a.trophiesBySession[e.sessionId!] };
+    }
+    const othersIds = entries.filter(e => e.sessionId && e.friend.id !== user?.id).map(e => e.sessionId!);
+    Object.assign(map, await getSessionAwards(othersIds));
+    setFeedAch(prev => ({ ...prev, ...map }));
+  }
   // First load covers a week; scrolling down loads 7 more days at a time
   const [daysLoaded, setDaysLoaded] = useState(7);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -1619,6 +1658,8 @@ export default function FriendsScreen() {
       setCommentsMap(prev => ({ ...prev, ...Object.fromEntries(social.map(x => [x.key, x.comments])) }));
       setCommentLikesMap(prev => ({ ...prev, ...commentLikes }));
       setActivityFeed(dedupedWithWidths);
+      // Not awaited: the feed shows now, achievements fill in when ready
+      loadFeedAchievements(dedupedWithWidths, allClimbs, allSessions).catch(() => {});
       everLoadedFeedRef.current = true;
       if (showLoading) setLoadingFeed(false);
       return dedupedWithWidths.length;
@@ -2415,7 +2456,7 @@ export default function FriendsScreen() {
     ) : null}
 
     {/* ── Stats ── */}
-    <TouchableOpacity style={styles.cardStatsRow} onPress={inDetail ? undefined : () => handleToggleSession(entry)} disabled={inDetail} activeOpacity={0.75}>
+    <TouchableOpacity style={styles.cardStatsRow} onPress={inDetail ? undefined : () => handleOpenSession(entry)} disabled={inDetail} activeOpacity={0.75}>
       <View style={styles.cardStat}>
         <Text style={[styles.cardStatNum, { color: colors.textPrimary }]} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.6}>
           {entry.training ? TRAINING_KIND_LABEL[entry.training] : (stackTypeLabel(typeSummary?.typeLabel) ?? CLIMB_TYPES.find(t => t.id === entry.climbType)?.label ?? '—')}
@@ -2448,6 +2489,16 @@ export default function FriendsScreen() {
           </View>
         </>
       ) : null}
+      {(() => {
+        const fa = entry.sessionId ? feedAch[entry.sessionId] : undefined;
+        if (!fa || !(fa.badges?.length || fa.trophies?.length)) return null;
+        return (
+          <>
+            <View style={[styles.cardStatDivider, { backgroundColor: colors.border }]} />
+            <AchievementsStat badges={fa.badges} trophies={fa.trophies} colors={colors} styles={styles} />
+          </>
+        );
+      })()}
     </TouchableOpacity>
       </>
     );
@@ -2528,6 +2579,9 @@ export default function FriendsScreen() {
         <ScrollView ref={sessionDetailScrollRef} contentContainerStyle={[styles.detailContent, { paddingTop: detailTopInset, paddingBottom: tabBarSpace }]}>
           {renderPostTop(entry, true)}
           <SessionBreakdown climbs={climbs} />
+          {entry.sessionId && feedAch[entry.sessionId] ? (
+            <SessionAwards badges={feedAch[entry.sessionId].badges} trophies={feedAch[entry.sessionId].trophies} colors={colors} style={{ marginTop: SPACING.md }} />
+          ) : null}
           {/* Photos */}
           {stripPhotos.length > 0 && (
             <TabSwipeGuard><ScrollView

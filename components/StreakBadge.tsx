@@ -5,6 +5,10 @@ import { FONTS, SPACING } from '../utils/theme';
 
 export const STREAK_COLOR = '#F2B33D';
 
+// Card banners (streak, achievements) share this height so they line up
+// when a session shows both. Their text stays one line per row.
+export const CARD_BANNER_HEIGHT = 64;
+
 // Number size as a share of the bolt: the bolt is narrow in the middle, so
 // each extra digit needs a smaller font to stay inside it
 function boltNumScale(weeks: number) {
@@ -40,10 +44,10 @@ export function StreakBanner({ weeks, name, isSelf, colors }: {
     <View style={[styles.banner, { backgroundColor: colors.bgElevated }]}>
       <StreakBolt weeks={weeks} />
       <View style={{ flex: 1 }}>
-        <Text style={[styles.bannerTitle, { color: colors.textPrimary }]} numberOfLines={2}>
+        <Text style={[styles.bannerTitle, { color: colors.textPrimary }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
           {isSelf ? 'You' : first} reached a {weeks} week streak!
         </Text>
-        <Text style={[styles.bannerSub, { color: colors.textSecondary }]} numberOfLines={2}>
+        <Text style={[styles.bannerSub, { color: colors.textSecondary }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
           {isSelf ? 'Keep it going next week' : 'Applaud them on continuing to send'}
         </Text>
       </View>
@@ -83,7 +87,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: SPACING.md,
     borderRadius: 12,
-    paddingVertical: SPACING.sm,
+    height: CARD_BANNER_HEIGHT,
     paddingHorizontal: SPACING.md,
     // No bottom margin: the next item (View climbs / photos) brings its own
     // top margin, which matches the space above the banner

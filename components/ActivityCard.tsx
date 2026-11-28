@@ -25,6 +25,8 @@ import { reportContent } from '../utils/moderationApi';
 import PhotoViewer, { usePhotoOrigins, PhotoClipContext } from './PhotoViewer';
 import { TabSwipeGuard } from '../utils/useTabSwipe';
 import { StreakBanner } from './StreakBadge';
+import { AchievementsStat, SessionAwards } from './AchievementIcons';
+import { BadgeId, Trophy } from '../utils/achievements';
 import VideoPlaceholder, { isVideoUri } from './VideoPlaceholder';
 import BoldIcon from './BoldIcon';
 import { sessionTypeSummary, stackTypeLabel } from './share/shareStats';
@@ -96,6 +98,8 @@ interface ActivityCardProps {
   displayGrade: (grade: string | null, fromSystem: string | null) => string;
   onShare: () => void;
   onViewProfile: (profile: { id: string; name: string; username: string; avatar_url: string | null }) => void;
+  badges?: BadgeId[];   // medals this session earned; only where the full history is loaded (profile)
+  trophies?: Trophy[];  // trophies won in this session (same)
   // Admin feed: the post's climbs, likes and comments come preloaded and the
   // card is read-only — no liking, commenting, reporting or sharing.
   readOnly?: {
@@ -108,7 +112,7 @@ interface ActivityCardProps {
 }
 
 export default function ActivityCard({
-  entry, colors, currentUserId, myAvatar, daysBack, displayGrade, onShare, onViewProfile, readOnly,
+  entry, colors, currentUserId, myAvatar, daysBack, displayGrade, onShare, onViewProfile, readOnly, badges, trophies,
 }: ActivityCardProps) {
   const isOutdoor = entry.environment === 'outdoor';
   // Same Type label and per-side Hardest as the share cards ("Boulder + TR",
@@ -357,7 +361,8 @@ export default function ActivityCard({
       ) : null}
 
       {/* Stats */}
-      <View style={styles.cardStatsRow}>
+      {/* Tapping the stats opens the climbs, like View climbs */}
+      <TouchableOpacity style={styles.cardStatsRow} onPress={handleToggleClimbs} activeOpacity={0.75}>
         <View style={styles.cardStat}>
           <Text style={[styles.cardStatNum, { color: colors.textPrimary }]} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.6}>
             {stackTypeLabel(typeSummary?.typeLabel) ?? CLIMB_TYPES.find(t => t.id === entry.climbType)?.label ?? '—'}
@@ -378,7 +383,13 @@ export default function ActivityCard({
             </View>
           </>
         ) : null}
-      </View>
+        {(badges?.length || trophies?.length) ? (
+              <>
+                <View style={[styles.cardStatDivider, { backgroundColor: colors.border }]} />
+                <AchievementsStat badges={badges} trophies={trophies} colors={colors} styles={styles} />
+              </>
+            ) : null}
+      </TouchableOpacity>
 
       {/* Streak milestone: first session of a week that extended a 2+ week streak */}
       {entry.streakWeeks ? (
@@ -418,6 +429,7 @@ export default function ActivityCard({
       </TouchableOpacity>
       {climbsExpanded && (
         <View style={{ gap: SPACING.sm, marginBottom: SPACING.md }}>
+          <SessionAwards badges={badges} trophies={trophies} colors={colors} style={{ marginBottom: SPACING.sm }} />
           {loadingClimbs ? (
             <Text style={[styles.cardNoClimbs, { color: colors.textMuted }]}>Loading…</Text>
           ) : !expandedClimbs || expandedClimbs.length === 0 ? (

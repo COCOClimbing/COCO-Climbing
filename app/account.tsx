@@ -38,11 +38,14 @@ import PushScreen from '../components/PushScreen';
 import EditProfileModal from '../components/EditProfileModal';
 import { StreakChip } from '../components/StreakBadge';
 import { computeStreak, activeSessionDates, StreakInfo, MIN_STREAK_WEEKS } from '../utils/streaks';
+import { computeAchievements, Achievements } from '../utils/achievements';
+import TrophyCase from '../components/TrophyCase';
 
 
-type ProfileTab = 'progress' | 'gallery';
+type ProfileTab = 'progress' | 'trophies' | 'gallery';
 const PROFILE_TABS: UnderlineTab<ProfileTab>[] = [
   { id: 'progress', label: 'Progress', icon: 'stats-chart-outline', iconActive: 'stats-chart' },
+  { id: 'trophies', label: 'Awards',   icon: 'trophy-outline',      iconActive: 'trophy' },
   { id: 'gallery',  label: 'Gallery',  icon: 'grid-outline',        iconActive: 'grid' },
 ];
 
@@ -57,6 +60,7 @@ export default function AccountScreen() {
   const tabSwipe = useTabSwipe<ProfileTab>(PROFILE_TABS.map(t => t.id), profileTab, setProfileTab);
   const [editProfileVisible, setEditProfileVisible] = useState(false);
   const [galleryUris, setGalleryUris] = useState<string[] | null>(null);
+  const [achievements, setAchievements] = useState<Achievements | null>(null);
   // Tap your photo to see it full-screen; long-press (or tap with no photo) to change it
   const [avatarViewerOpen, setAvatarViewerOpen] = useState(false);
   const { origins: avatarOrigins, register: registerAvatar } = usePhotoOrigins();
@@ -108,6 +112,13 @@ export default function AccountScreen() {
     }
   }, [screen]);
 
+  // Opening Awards shows anything earned but not yet celebrated
+  useEffect(() => {
+    if (screen === 'account' && profileTab === 'trophies') {
+      import('../utils/achievementWatcher').then(({ checkForNewAchievements }) => checkForNewAchievements()).catch(() => {});
+    }
+  }, [screen, profileTab]);
+
   useEffect(() => {
     if (screen === 'account' && profileTab === 'gallery') {
       getMyGalleryPhotos().then(setGalleryUris).catch(() => setGalleryUris([]));
@@ -128,6 +139,8 @@ export default function AccountScreen() {
     // Streaks count the session in progress too, once it has an entry
     const dates = activeSessionDates(allSessions, allClimbs);
     setStreak(computeStreak(dates));
+    // Trophies count the session in progress too, so they match the unlock sheet
+    setAchievements(computeAchievements(allClimbs, allSessions));
     const climbs = activeId ? allClimbs.filter(c => c.sessionId !== activeId) : allClimbs;
     const sessions = activeId ? allSessions.filter(s => s.id !== activeId) : allSessions;
     const now = new Date();
@@ -435,6 +448,8 @@ export default function AccountScreen() {
       <Animated.View style={tabSwipe.slideStyle}>
       {profileTab === 'progress' ? (
           climbStats && <ClimbStatsSection stats={climbStats} colors={colors} part="progress" />
+        ) : profileTab === 'trophies' ? (
+          <TrophyCase achievements={achievements} isSelf />
         ) : (
           <View style={styles.gallery}>
             <PhotoGallery uris={galleryUris ?? []} loading={galleryUris === null} emptyText="Photos you add to sessions and climbs show up here." />
