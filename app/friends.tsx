@@ -211,8 +211,8 @@ function ProfileAvatar({ name, avatarUrl, size, colors }: { name: string; avatar
 type FriendTab = 'progress' | 'activities' | 'trophies' | 'gallery';
 const FRIEND_TABS: UnderlineTab<FriendTab>[] = [
   { id: 'progress',   label: 'Progress',   icon: 'stats-chart-outline', iconActive: 'stats-chart' },
-  { id: 'trophies',   label: 'Awards',     icon: 'trophy-outline',      iconActive: 'trophy' },
   { id: 'activities', label: 'Sessions',   icon: 'list-outline',        iconActive: 'list' },
+  { id: 'trophies',   label: 'Awards',     icon: 'trophy-outline',      iconActive: 'trophy' },
   { id: 'gallery',    label: 'Gallery',    icon: 'grid-outline',        iconActive: 'grid' },
 ];
 
