@@ -50,6 +50,16 @@ import { useProfileLinkRouting } from '../utils/profileLinks';
 
 SplashScreen.preventAutoHideAsync();
 
+// Updates apply on the launch that finds them: the check runs while the
+// splash screen is still up, and if the update downloads in time the app
+// reloads before anything is on screen (you just see the splash a moment
+// longer). If it takes longer than UPDATE_WAIT_MS, the app opens as normal
+// and the download applies next launch — it never reloads mid-use, which
+// used to make the app visibly load twice.
+const UPDATE_WAIT_MS = 3000;
+let splashHidden = false;
+let reloadingForUpdate = false;
+
 async function checkAndApplyUpdate() {
   // Builds without OTA updates (dev, local Release builds) throw "not supported"
   // from checkForUpdateAsync — Sentry REACT-NATIVE-B. Nothing to check there.
@@ -61,11 +71,11 @@ async function checkAndApplyUpdate() {
     const check = await Updates.checkForUpdateAsync();
     if (check.isAvailable) {
       await Updates.fetchUpdateAsync();
-      // A fresh install is still on the bundle it shipped with, which can
-      // predate sync fixes sent as updates, so it reloads right away (see
-      // utils/updateGate.ts). Everyone else gets the downloaded update the
-      // next time the app opens: reloading mid-use made the app load twice.
-      if (Updates.isEmbeddedLaunch) {
+      // Still behind the splash: switch now. A fresh install also reloads
+      // even after the splash, since its shipped bundle can predate sync
+      // fixes sent as updates (see utils/updateGate.ts).
+      if (!splashHidden || Updates.isEmbeddedLaunch) {
+        reloadingForUpdate = true;
         await Updates.reloadAsync();
         return; // this JS context is tearing down — the new bundle re-runs its own check
       }
@@ -75,6 +85,9 @@ async function checkAndApplyUpdate() {
   }
   markUpdateCheckSettled();
 }
+
+// Starts at launch, alongside fonts/auth loading, so the splash wait overlaps it
+const updateCheckDone = checkAndApplyUpdate();
 
 // How long a page takes to fade in when you switch tabs
 const PAGE_FADE_MS = 100;
@@ -122,12 +135,6 @@ function AppShell({ onReady }: { onReady: () => void }) {
   const [welcomeSeen, setWelcomeSeen] = useState<boolean | null>(null);
   const [onboardingDone, setOnboardingDone] = useState<boolean | null>(null);
   const readyCalled = React.useRef(false);
-
-  // Check for OTA update 3s after mount to avoid any startup conflicts
-  useEffect(() => {
-    const t = setTimeout(checkAndApplyUpdate, 3000);
-    return () => clearTimeout(t);
-  }, []);
 
   // Load welcome flag once on mount. While the welcome slides are being
   // redesigned, treat them as seen so new users go straight to login.
@@ -353,11 +360,17 @@ function RootLayout() {
 
   // Absolute last-resort: hide splash after 12s no matter what
   useEffect(() => {
-    const t = setTimeout(() => SplashScreen.hideAsync().catch(() => {}), 12000);
+    const t = setTimeout(() => { splashHidden = true; SplashScreen.hideAsync().catch(() => {}); }, 12000);
     return () => clearTimeout(t);
   }, []);
 
+  // The app is ready to show: give the launch update check up to
+  // UPDATE_WAIT_MS more behind the splash, then hide it (unless an update is
+  // already reloading the app, which brings its own splash)
   const handleReady = useCallback(async () => {
+    await Promise.race([updateCheckDone, new Promise(r => setTimeout(r, UPDATE_WAIT_MS))]);
+    if (reloadingForUpdate) return;
+    splashHidden = true;
     await SplashScreen.hideAsync();
   }, []);
 
