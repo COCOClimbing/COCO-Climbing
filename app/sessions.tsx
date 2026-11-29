@@ -25,8 +25,11 @@ import {
 import FriendPicker from '../components/FriendPicker';
 import ClimbCard from '../components/ClimbCard';
 import ClimbDetailModal from '../components/ClimbDetailModal';
-import { EmptyState } from '../components/UI';
+import { EmptyState, GradeBadge, HoldColorDot } from '../components/UI';
 import LogClimbModal from '../components/LogClimbModal';
+import { ClimbPreset, PendingPresetClimb, getAllPresets, getPendingForSession, addPresetToSession, removePending, prunePending, prefillFromPending } from '../utils/presets';
+import PresetEditorModal, { presetClimbTitle } from '../components/PresetEditorModal';
+import { presetClimbFromClimb, PresetClimb } from '../utils/presets';
 import SwipeToDelete from '../components/SwipeToDelete';
 import MiniCalendar from '../components/MiniCalendar';
 import { useNav } from '../utils/NavigationContext';
@@ -136,6 +139,13 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
   const [logModalVisible, setLogModalVisible] = useState(false);
   const [modalSessionId, setModalSessionId] = useState<string | undefined>();
   const [editingClimb, setEditingClimb] = useState<Climb | undefined>();
+  // Preset placeholders in the active session, and the one being logged
+  const [pending, setPending] = useState<PendingPresetClimb[]>([]);
+  const [loggingPending, setLoggingPending] = useState<PendingPresetClimb | null>(null);
+  const pendingPrefill = useMemo(() => loggingPending ? prefillFromPending(loggingPending) : undefined, [loggingPending]);
+  const [presetPicker, setPresetPicker] = useState<ClimbPreset[] | null>(null);
+  // "Save as preset" from a past session: the editor opens with its climbs
+  const [presetDraft, setPresetDraft] = useState<{ name: string; climbs: PresetClimb[] } | null>(null);
   const [detailClimb, setDetailClimb] = useState<Climb | null>(null);
   // Edit form opened from a climb's page; it sits on top of that page.
   const [detailEditOpen, setDetailEditOpen] = useState(false);
@@ -235,6 +245,9 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
     await restoreActiveSession();
     const [sessions, allClimbs] = await Promise.all([getAllSessions(), getAllClimbs()]);
     const activeId = getActiveSessionId();
+    // Placeholders only live in the active session
+    await prunePending(activeId);
+    setPending(activeId ? await getPendingForSession(activeId) : []);
 
     const sessionIdsWithClimbs = new Set(allClimbs.map(c => c.sessionId));
     // Batch-delete empty sessions in one write instead of one per session.
@@ -395,6 +408,41 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
   }, [activeSession?.sessionId, activeSession?.friends]);
 
   // ── Helpers ──────────────────────────────────────────────────────────────────
+
+  async function openPresetPicker() {
+    const presets = await getAllPresets();
+    if (presets.length === 0) {
+      Alert.alert('No presets yet', 'Make one in Projects → Presets: a list of climbs you do every session, like a board warmup.');
+      return;
+    }
+    setPresetPicker(presets);
+  }
+
+  async function loadPreset(preset: ClimbPreset) {
+    setPresetPicker(null);
+    if (!activeSessionId) return;
+    await addPresetToSession(activeSessionId, preset);
+    setPending(await getPendingForSession(activeSessionId));
+  }
+
+  async function skipPending(p: PendingPresetClimb) {
+    if (!activeSessionId) return;
+    await removePending(activeSessionId, p.pendingId);
+    setPending(await getPendingForSession(activeSessionId));
+  }
+
+  function saveSessionAsPreset(day: DaySession) {
+    // Climbs only (not hangs/lifts), in the order they were logged
+    const climbs = [...day.climbs]
+      .filter(c => c.type !== 'hangboard' && c.type !== 'lift')
+      .sort((a, b) => a.date.localeCompare(b.date))
+      .map(presetClimbFromClimb);
+    if (climbs.length === 0) {
+      Alert.alert('Nothing to save', 'This session has no climbs to turn into a preset.');
+      return;
+    }
+    setPresetDraft({ name: day.title?.trim() || '', climbs });
+  }
 
   function openLogModal(sessionId: string) {
     setModalSessionId(sessionId);
@@ -1037,9 +1085,38 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
             <SessionStatsBlock day={activeSession} />
           </View>
 
+          {/* Preset placeholders: tap to log, swipe to skip */}
+          {pending.length > 0 && (
+            <Text style={[styles.pendingHeader, { color: colors.textMuted }]}>
+              UP NEXT · {[...new Set(pending.map(p => p.presetName))].join(', ').toUpperCase()}
+            </Text>
+          )}
+          {pending.map(p => (
+            <SwipeToDelete
+              key={p.pendingId}
+              onSwipeStart={() => detailScrollRef.current?.setNativeProps({ scrollEnabled: false })}
+              onSwipeEnd={() => detailScrollRef.current?.setNativeProps({ scrollEnabled: true })}
+              onDelete={() => skipPending(p)}
+            >
+              <TouchableOpacity
+                style={[styles.pendingCard, { backgroundColor: colors.bgCard, borderColor: colors.border }]}
+                activeOpacity={0.7}
+                onPress={() => { setEditingClimb(undefined); setModalSessionId(activeSession.sessionId); setLoggingPending(p); setLogModalVisible(true); }}
+                accessibilityLabel={`Log ${p.grade} ${presetClimbTitle(p)}`}
+              >
+                <GradeBadge grade={p.grade} outcome="attempt" colorOverride={colors.textMuted} />
+                <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  {p.holdColor ? <HoldColorDot colorId={p.holdColor} /> : null}
+                  <Text style={[styles.pendingName, { color: colors.textSecondary }]} numberOfLines={1}>{presetClimbTitle(p)}</Text>
+                </View>
+                <Text style={[styles.pendingHint, { color: colors.textMuted }]}>Tap to log</Text>
+              </TouchableOpacity>
+            </SwipeToDelete>
+          ))}
+
           {/* Climbs */}
           {activeSession.climbs.length === 0 ? (
-            <Text style={[styles.noClimbs, { color: colors.textMuted }]}>No climbs logged yet</Text>
+            pending.length > 0 ? null : <Text style={[styles.noClimbs, { color: colors.textMuted }]}>No climbs logged yet</Text>
           ) : (
             activeSession.climbs.map(c => (
               <SwipeToDelete
@@ -1071,6 +1148,11 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
               </SwipeToDelete>
             ))
           )}
+
+          <TouchableOpacity style={[styles.loadPresetBtn, { borderColor: colors.border }]} onPress={openPresetPicker}>
+            <Ionicons name="list-outline" size={16} color={colors.textSecondary} />
+            <Text style={[styles.loadPresetTxt, { color: colors.textSecondary }]}>Load preset</Text>
+          </TouchableOpacity>
 
           {/* Notes */}
           <View ref={notesCardRef} style={[styles.metaCard, { backgroundColor: colors.bg, borderColor: colors.border }, activeEditingNotes && [styles.metaCardFocused, { borderColor: colors.accent }]]}>
@@ -1300,6 +1382,12 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
               </SwipeToDelete>
             ))
           )}
+          {displayClimbs.length > 0 && (
+            <TouchableOpacity style={[styles.loadPresetBtn, { borderColor: colors.border, marginTop: SPACING.sm, marginBottom: 0 }]} onPress={() => saveSessionAsPreset(day)}>
+              <Ionicons name="bookmark-outline" size={16} color={colors.textSecondary} />
+              <Text style={[styles.loadPresetTxt, { color: colors.textSecondary }]}>Save climbs as preset</Text>
+            </TouchableOpacity>
+          )}
           <TouchableOpacity
             style={[styles.secondaryBtn, { borderColor: colors.border, marginTop: SPACING.sm, marginBottom: SPACING.lg }]}
             onPress={() => openLogModal(day.sessionId)}
@@ -1506,11 +1594,43 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
       {photoViewerModal}
       <LogClimbModal
         visible={logModalVisible}
-        onClose={() => { setLogModalVisible(false); setModalSessionId(undefined); setEditingClimb(undefined); }}
-        onSaved={load}
+        onClose={() => { setLogModalVisible(false); setModalSessionId(undefined); setEditingClimb(undefined); setLoggingPending(null); }}
+        onSaved={async () => {
+          // A logged placeholder is now a real climb: take it off the list
+          if (loggingPending && modalSessionId) await removePending(modalSessionId, loggingPending.pendingId);
+          load();
+        }}
         defaultSessionId={modalSessionId}
         existingClimb={editingClimb}
+        prefill={pendingPrefill}
       />
+      <PresetEditorModal
+        visible={!!presetDraft}
+        initialName={presetDraft?.name}
+        initialClimbs={presetDraft?.climbs}
+        onClose={() => setPresetDraft(null)}
+        onSaved={() => Alert.alert('Preset saved', 'Load it from any active session, or edit it in Projects → Presets.')}
+      />
+      <Modal visible={!!presetPicker} transparent animationType="fade" onRequestClose={() => setPresetPicker(null)}>
+        <TouchableOpacity style={styles.pickerBackdrop} activeOpacity={1} onPress={() => setPresetPicker(null)}>
+          <View style={[styles.pickerCard, { backgroundColor: colors.bg, borderColor: colors.border }]}>
+            <Text style={[styles.pickerTitle, { color: colors.textPrimary }]}>Load a preset</Text>
+            <ScrollView style={{ maxHeight: 360 }}>
+              {(presetPicker ?? []).map(p => (
+                <TouchableOpacity key={p.id} style={[styles.pickerRow, { borderColor: colors.border }]} onPress={() => loadPreset(p)}>
+                  <Text style={[styles.pickerName, { color: colors.textPrimary }]} numberOfLines={1}>{p.name}</Text>
+                  <Text style={[styles.pickerMeta, { color: colors.textMuted }]} numberOfLines={1}>
+                    {p.climbs.length} {p.climbs.length === 1 ? 'climb' : 'climbs'} · {p.climbs.map(c => c.grade).filter(Boolean).join(' · ')}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+            <TouchableOpacity style={styles.pickerCancel} onPress={() => setPresetPicker(null)}>
+              <Text style={[styles.pickerCancelTxt, { color: colors.textSecondary }]}>Cancel</Text>
+            </TouchableOpacity>
+          </View>
+        </TouchableOpacity>
+      </Modal>
       <ClimbDetailModal
         visible={!!detailClimb}
         climb={detailClimb}
@@ -1647,6 +1767,26 @@ const styles = StyleSheet.create({
   todayStatLbl: { fontSize: FONTS.sizes.xs, fontFamily: FONTS.family.regular, textAlign: 'center' },
   detailActions: { flexDirection: 'row', gap: SPACING.sm },
   noClimbs: { fontSize: FONTS.sizes.sm, textAlign: 'center', paddingVertical: SPACING.lg },
+  pendingHeader: { fontSize: FONTS.sizes.xs, fontFamily: FONTS.family.medium, letterSpacing: 1.2, marginBottom: SPACING.sm, marginTop: SPACING.xs },
+  pendingCard: {
+    flexDirection: 'row', alignItems: 'center', gap: SPACING.md,
+    borderRadius: 12, borderWidth: 1, borderStyle: 'dashed', padding: SPACING.md, opacity: 0.75,
+  },
+  pendingName: { fontSize: FONTS.sizes.md, fontFamily: FONTS.family.medium, flexShrink: 1 },
+  pendingHint: { fontSize: FONTS.sizes.xs, fontFamily: FONTS.family.regular },
+  loadPresetBtn: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+    borderRadius: 10, borderWidth: 1, borderStyle: 'dashed', paddingVertical: SPACING.sm, marginBottom: SPACING.md,
+  },
+  loadPresetTxt: { fontSize: FONTS.sizes.sm, fontFamily: FONTS.family.medium },
+  pickerBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'center', padding: SPACING.lg },
+  pickerCard: { borderRadius: 16, borderWidth: 1, padding: SPACING.lg },
+  pickerTitle: { fontSize: FONTS.sizes.lg, fontFamily: FONTS.family.bold, marginBottom: SPACING.md },
+  pickerRow: { paddingVertical: SPACING.md, borderBottomWidth: StyleSheet.hairlineWidth },
+  pickerName: { fontSize: FONTS.sizes.md, fontFamily: FONTS.family.semibold },
+  pickerMeta: { fontSize: FONTS.sizes.xs, fontFamily: FONTS.family.regular, marginTop: 2 },
+  pickerCancel: { alignItems: 'center', paddingTop: SPACING.md },
+  pickerCancelTxt: { fontSize: FONTS.sizes.md, fontFamily: FONTS.family.medium },
 
   // Media styles
   mediaThumbnail: {

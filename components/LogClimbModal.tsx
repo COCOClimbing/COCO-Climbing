@@ -39,6 +39,9 @@ interface Props {
   defaultSessionId?: string;
   sessionDate?: string;
   editProjectMode?: boolean; // hides environment + project picker, shows project name as title
+  // New climb with these details already filled in (a preset placeholder);
+  // you just pick the outcome and save
+  prefill?: Partial<Climb>;
 }
 
 // Persists last-used outcome across modal opens within an app session
@@ -68,7 +71,7 @@ function Section({ id, active, onActivate, activateOnTouch = false, onLayout, ch
   );
 }
 
-export default function LogClimbModal({ visible, onClose, onSaved, existingClimb, defaultSessionId, sessionDate, editProjectMode }: Props) {
+export default function LogClimbModal({ visible, onClose, onSaved, existingClimb, defaultSessionId, sessionDate, editProjectMode, prefill }: Props) {
   const { colors } = useTheme();
   const { user } = useAuth();
   const [saving, setSaving] = useState(false);
@@ -93,6 +96,9 @@ export default function LogClimbModal({ visible, onClose, onSaved, existingClimb
   const [selectedStyles, setSelectedStyles] = useState<StyleId[]>([]);
   const [gradeSystem, setGradeSystem]       = useState<GradeSystem>('v-scale');
   const [grade, setGrade]                   = useState('V3');
+  // True while the form holds prefilled details, so the "restore last grade
+  // for this type" effect doesn't overwrite the prefilled grade
+  const prefillActiveRef = useRef(false);
   const [routeName, setRouteName]           = useState(''); // Board climbs: the problem's name
   const [boardName, setBoardName]           = useState('');
   const [boardAngle, setBoardAngle]         = useState(''); // degrees, as typed
@@ -197,7 +203,7 @@ export default function LogClimbModal({ visible, onClose, onSaved, existingClimb
       setEnvOpen(open); setTypeOpen(open);
       setActiveSection(open ? 'env' : 'grade');
     };
-    if (existingClimb) { fold(false); return; }
+    if (existingClimb || prefill) { fold(false); return; }
     fold(true);
     if (!defaultSessionId) return;
     let cancelled = false;
@@ -205,7 +211,7 @@ export default function LogClimbModal({ visible, onClose, onSaved, existingClimb
       if (!cancelled && all.some(c => c.sessionId === defaultSessionId)) fold(false);
     });
     return () => { cancelled = true; };
-  }, [visible, existingClimb, defaultSessionId]);
+  }, [visible, existingClimb, defaultSessionId, prefill]);
 
   // Load last climb type, grade system, grade, and outcome for new climbs
   useEffect(() => {
@@ -213,6 +219,9 @@ export default function LogClimbModal({ visible, onClose, onSaved, existingClimb
       getLastOutcome().then(last => {
         if (last) { _lastUsedOutcome = last as OutcomeId; setOutcome(last as OutcomeId); }
       });
+      // Prefilled details are applied by the "load existing climb" effect below
+      if (prefill) return;
+      prefillActiveRef.current = false;
       getLastEnvironment().then(last => {
         if (last) setEnvironment(last as EnvironmentId);
       });
@@ -222,11 +231,11 @@ export default function LogClimbModal({ visible, onClose, onSaved, existingClimb
         await restoreLastGrade(type);
       });
     }
-  }, [visible, existingClimb]);
+  }, [visible, existingClimb, prefill]);
 
   // When climb type changes, restore last used grade system and grade for that type
   useEffect(() => {
-    if (existingClimb) return;
+    if (existingClimb || prefillActiveRef.current) return;
     restoreLastGrade(climbType);
   }, [climbType]);
 
@@ -272,12 +281,27 @@ export default function LogClimbModal({ visible, onClose, onSaved, existingClimb
       }
     } else {
       resetForm();
+      if (prefill && visible) applyPrefill(prefill);
     }
-  }, [existingClimb, visible]);
+  }, [existingClimb, visible, prefill]);
+
+  function applyPrefill(p: Partial<Climb>) {
+    prefillActiveRef.current = true;
+    if (p.environment) setEnvironment(p.environment);
+    if (p.type) setClimbType(p.type);
+    if (p.gradeSystem) setGradeSystem(p.gradeSystem as GradeSystem);
+    if (p.grade != null) setGrade(p.grade);
+    setRouteName(p.routeName || '');
+    setBoardName(p.boardName || '');
+    setBoardAngle(p.boardAngle != null ? String(p.boardAngle) : '');
+    setHoldColor(p.holdColor);
+    setSelectedStyles(p.styles ?? []);
+  }
 
 
 
   function resetForm() {
+    prefillActiveRef.current = false;
     setEnvironment('indoor');
     setIsProject(false);
     setClimbType('boulder');
@@ -397,6 +421,8 @@ export default function LogClimbModal({ visible, onClose, onSaved, existingClimb
   }, [climbType, sessionBoard]);
 
   function pickClimbType(id: ClimbTypeId) {
+    // Changing the type by hand: go back to that type's last-used grade
+    prefillActiveRef.current = false;
     const wasBoard = climbType === 'board';
     setClimbType(id);
     if (id === 'board' && !wasBoard) {
@@ -465,8 +491,8 @@ export default function LogClimbModal({ visible, onClose, onSaved, existingClimb
       return;
     }
     setSaving(true);
-    // Hold color can only be picked indoors; elsewhere the project keeps the one it has
-    const canPickHold = environment === 'indoor' && !isTraining;
+    // Hold color can only be picked indoors (not on a board); elsewhere the project keeps the one it has
+    const canPickHold = environment === 'indoor' && !isTraining && climbType !== 'board';
     const projectHoldColor = canPickHold ? holdColor : undefined;
     const projectEnv: 'indoor' | 'outdoor' = environment === 'outdoor' ? 'outdoor' : 'indoor';
     try {
@@ -585,9 +611,9 @@ export default function LogClimbModal({ visible, onClose, onSaved, existingClimb
         mediaType: finalMediaTypes[0] || undefined,
         projectId: isProject ? projId : undefined,
         projectName: isProject ? projName : undefined,
-        // Hold color only applies to indoor, non-training climbs — this also drops
-        // a color picked earlier and then hidden by switching to outdoor/training.
-        holdColor: environment === 'indoor' && !isTraining ? holdColor : undefined,
+        // Hold color only applies to indoor, non-training, non-board climbs — this also
+        // drops a color picked earlier and then hidden by switching to outdoor/training/board.
+        holdColor: environment === 'indoor' && !isTraining && climbType !== 'board' ? holdColor : undefined,
       };
 
       await saveClimb(climb);
@@ -955,8 +981,8 @@ export default function LogClimbModal({ visible, onClose, onSaved, existingClimb
               </>
             )}
 
-            {/* Hold color — indoor, non-training only */}
-            {!isTraining && environment === 'indoor' && (
+            {/* Hold color — indoor, non-training, non-board only */}
+            {!isTraining && environment === 'indoor' && climbType !== 'board' && (
               <>
                 <Section id="hold" active={activeSection === 'hold'} onActivate={setActiveSection}>
                 <Text style={[styles.label, { color: colors.textMuted }]}>HOLD COLOR</Text>

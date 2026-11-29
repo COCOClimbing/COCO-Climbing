@@ -12,6 +12,8 @@ import LogClimbModal from '../components/LogClimbModal';
 import ProjectDetailModal from '../components/ProjectDetailModal';
 import { format, parseISO } from 'date-fns';
 import { useNav } from '../utils/NavigationContext';
+import { ClimbPreset, getAllPresets, deletePreset, setPresetsRefreshCallback } from '../utils/presets';
+import PresetEditorModal, { presetClimbTitle } from '../components/PresetEditorModal';
 
 interface PastProject {
   projectId: string; projectName?: string; grade: string; type: string;
@@ -24,11 +26,15 @@ export default function ProjectsScreen() {
   const tabBarSpace = useTabBarSpace();
 
   useEffect(() => {
-    if (tabResetCount['sessions']) setDetailProject(null);
+    if (tabResetCount['sessions']) { setDetailProject(null); setShowingPresets(false); }
   }, [tabResetCount['sessions']]);
   const [projects, setProjects] = useState<Climb[]>([]);
   const [namedProjects, setNamedProjects] = useState<NamedProject[]>([]);
   const [showingPast, setShowingPast] = useState(false);
+  const [showingPresets, setShowingPresets] = useState(false);
+  const [presets, setPresets] = useState<ClimbPreset[]>([]);
+  const [presetEditorVisible, setPresetEditorVisible] = useState(false);
+  const [editingPreset, setEditingPreset] = useState<ClimbPreset | undefined>();
   const [pastProjects, setPastProjects] = useState<PastProject[]>([]);
   const [workDays, setWorkDays] = React.useState<Record<string, string[]>>({});
   const [addModalVisible, setAddModalVisible] = useState(false);
@@ -40,6 +46,7 @@ export default function ProjectsScreen() {
 
   const load = useCallback(async () => {
     const all = await getAllClimbs();
+    setPresets(await getAllPresets());
     const namedProjects = await getAllNamedProjects();
     const sessions = await getAllSessions();
     const sessionDateMap: Record<string, string> = {};
@@ -104,6 +111,48 @@ export default function ProjectsScreen() {
     setProjectsRefreshCallback(refresh);
     return () => setProjectsRefreshCallback(null);
   }, [load]);
+
+  // Presets pulled down after login show up without leaving the tab
+  useEffect(() => {
+    setPresetsRefreshCallback(() => { getAllPresets().then(setPresets); });
+    return () => setPresetsRefreshCallback(null);
+  }, []);
+
+  function handleDeletePreset(p: ClimbPreset) {
+    Alert.alert('Delete Preset', `Delete "${p.name}"? Climbs you already logged from it stay.`, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Delete', style: 'destructive', onPress: async () => {
+        await deletePreset(p.id);
+        setPresets(await getAllPresets());
+      }},
+    ]);
+  }
+
+  function renderPreset({ item }: { item: ClimbPreset }) {
+    const grades = item.climbs.map(c => c.grade).filter(Boolean);
+    const boards = [...new Set(item.climbs.map(c => c.boardName).filter(Boolean))];
+    return (
+      <SwipeableProjectCard onDelete={() => handleDeletePreset(item)}>
+        <TouchableOpacity
+          style={[styles.projectCard, { backgroundColor: colors.bgCard, borderColor: colors.border, borderLeftColor: colors.textSecondary }]}
+          onPress={() => { setEditingPreset(item); setPresetEditorVisible(true); }}
+          activeOpacity={0.75}
+        >
+          <View style={styles.projectCenter}>
+            <Text style={[styles.projectName, { color: colors.textPrimary, fontFamily: FONTS.family.semibold }]} numberOfLines={1}>{item.name}</Text>
+            <Text style={[styles.projectAge, { color: colors.textMuted }]} numberOfLines={1}>
+              {item.climbs.length} {item.climbs.length === 1 ? 'climb' : 'climbs'}
+              {boards.length ? ` · ${boards.join(', ')}` : ''}
+            </Text>
+            <Text style={[styles.projectMeta, { color: colors.accent }]} numberOfLines={1}>
+              {grades.length ? grades.join(' · ') : item.climbs.map(presetClimbTitle).join(' · ')}
+            </Text>
+          </View>
+          <Text style={[styles.chevron, { color: colors.textMuted }]}>›</Text>
+        </TouchableOpacity>
+      </SwipeableProjectCard>
+    );
+  }
 
   async function markAsSent(climb: Climb) {
     await saveClimb({ ...climb, outcome: 'send' });
@@ -214,32 +263,72 @@ export default function ProjectsScreen() {
   return (
     <View style={[styles.container, { backgroundColor: colors.bg }]}>
       <View style={[styles.topBar, { borderBottomColor: colors.border }]}>
-        {!showingPast ? (
-          <>
+        {/* Projects / Presets toggle */}
+        <View style={[styles.segment, { backgroundColor: colors.bgElevated }]}>
+          {([['projects', 'Projects'], ['presets', 'Presets']] as const).map(([id, label]) => {
+            const selected = (id === 'presets') === showingPresets;
+            return (
+              <TouchableOpacity
+                key={id}
+                style={[styles.segmentBtn, selected && [styles.segmentBtnOn, { backgroundColor: colors.bgCard }]]}
+                onPress={() => { setShowingPresets(id === 'presets'); setShowingPast(false); }}
+                accessibilityRole="tab"
+                accessibilityState={{ selected }}
+                activeOpacity={0.8}
+              >
+                <Text style={[styles.segmentTxt, { color: selected ? colors.textPrimary : colors.textMuted, fontFamily: selected ? FONTS.family.semibold : FONTS.family.medium }]}>{label}</Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
+        <View style={{ flexDirection: 'row', gap: SPACING.sm }}>
+          {showingPresets ? (
             <TouchableOpacity
-              style={[styles.topBtn, { borderColor: colors.accent, backgroundColor: colors.accentSoft }]}
-              onPress={() => setAddModalVisible(true)}
+              style={[styles.topBtn, styles.topBtnCompact, { borderColor: colors.accent, backgroundColor: colors.accentSoft }]}
+              onPress={() => { setEditingPreset(undefined); setPresetEditorVisible(true); }}
+              accessibilityLabel="New preset"
             >
-              <Text style={[styles.topBtnTxt, { color: colors.accent, fontFamily: FONTS.family.semibold }]}>+ Add Project</Text>
+              <Text style={[styles.topBtnTxt, { color: colors.accent, fontFamily: FONTS.family.semibold }]}>+ New</Text>
             </TouchableOpacity>
+          ) : showingPast ? (
             <TouchableOpacity
-              style={[styles.topBtn, { borderColor: colors.border }]}
-              onPress={() => setShowingPast(true)}
+              style={[styles.topBtn, styles.topBtnCompact, { borderColor: colors.accent }]}
+              onPress={() => setShowingPast(false)}
             >
-              <Text style={[styles.topBtnTxt, { color: colors.textSecondary, fontFamily: FONTS.family.medium }]}>Past Projects</Text>
+              <Text style={[styles.topBtnTxt, { color: colors.accent, fontFamily: FONTS.family.medium }]}>← Current</Text>
             </TouchableOpacity>
-          </>
-        ) : (
-          <TouchableOpacity
-            style={[styles.topBtn, { borderColor: colors.accent }]}
-            onPress={() => setShowingPast(false)}
-          >
-            <Text style={[styles.topBtnTxt, { color: colors.accent, fontFamily: FONTS.family.medium }]}>← Current Projects</Text>
-          </TouchableOpacity>
-        )}
+          ) : (
+            <>
+              <TouchableOpacity
+                style={[styles.topBtn, styles.topBtnCompact, { borderColor: colors.border }]}
+                onPress={() => setShowingPast(true)}
+              >
+                <Text style={[styles.topBtnTxt, { color: colors.textSecondary, fontFamily: FONTS.family.medium }]}>Past</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.topBtn, styles.topBtnCompact, { borderColor: colors.accent, backgroundColor: colors.accentSoft }]}
+                onPress={() => setAddModalVisible(true)}
+                accessibilityLabel="Add project"
+              >
+                <Text style={[styles.topBtnTxt, { color: colors.accent, fontFamily: FONTS.family.semibold }]}>+ Add</Text>
+              </TouchableOpacity>
+            </>
+          )}
+        </View>
       </View>
 
-      {showingPast ? (
+      {showingPresets ? (
+        <FlatList
+          data={presets}
+          keyExtractor={item => item.id}
+          renderItem={renderPreset}
+          contentContainerStyle={[styles.list, { paddingBottom: tabBarSpace }]}
+          ListEmptyComponent={
+            <EmptyState icon="" title="No presets yet" subtitle={'Save a group of climbs you do every session, like a board warmup, then load it from an active session'} />
+          }
+        />
+      ) : showingPast ? (
         <FlatList
           data={pastProjects}
           keyExtractor={item => item.projectId}
@@ -260,6 +349,13 @@ export default function ProjectsScreen() {
           }
         />
       )}
+
+      <PresetEditorModal
+        visible={presetEditorVisible}
+        existingPreset={editingPreset}
+        onClose={() => setPresetEditorVisible(false)}
+        onSaved={() => { getAllPresets().then(setPresets); }}
+      />
 
       <AddProjectModal
         visible={addModalVisible}
@@ -300,6 +396,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: SPACING.lg, paddingVertical: SPACING.md, borderBottomWidth: 1,
   },
   topBtn: { borderRadius: 8, borderWidth: 1, paddingHorizontal: SPACING.lg, paddingVertical: SPACING.sm },
+  topBtnCompact: { paddingHorizontal: SPACING.md },
+  segment: { flexDirection: 'row', borderRadius: 10, padding: 3 },
+  segmentBtn: { paddingHorizontal: SPACING.md, paddingVertical: 6, borderRadius: 8 },
+  segmentBtnOn: { shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.1, shadowRadius: 3, elevation: 2 },
+  segmentTxt: { fontSize: FONTS.sizes.sm },
   topBtnTxt: { fontSize: FONTS.sizes.sm },
   list: { padding: SPACING.lg },
   projectCard: {

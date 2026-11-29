@@ -3,6 +3,7 @@ import { Alert, AppState } from 'react-native';
 import { Session, User } from '@supabase/supabase-js';
 import { supabase, adminDeleteUser } from './supabase';
 import { syncSessionCoords } from './sessionCoords';
+import { mergePresets } from './presets';
 import { mergeData, upsertProfile, getCloudProfile, reuploadMissingMedia, migrateLocalMediaUrls, migrateLocalMediaHost, recoverOrphanedR2Media, cleanupOrphanedR2Media, cleanupOrphanedCloudRecords, cleanupOrphanedLocalRecords, processPendingDeletes } from './cloudSync';
 import { deleteMedia } from './mediaUpload';
 import { setCloudUserId, setInitialSyncSettled, triggerClimbsRefresh, triggerSessionsRefresh, triggerProjectsRefresh, triggerStatsRefresh, triggerFeedRefresh } from './storage';
@@ -214,6 +215,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // phone's photo links must already use the current media address.
       await migrateLocalMediaHost().catch(() => {});
       await mergeData(userId);
+      // Presets are separate and optional: a missing table must not block login sync
+      mergePresets(userId).catch(() => {});
       triggerSessionsRefresh();
       triggerStatsRefresh();
       triggerFeedRefresh();
@@ -277,6 +280,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       'coco_climbs',
       'coco_sessions',
       'coco_named_projects',
+      'coco_climb_presets',
+      'coco_session_pending',
       'coco_deleted_climb_ids',
       'coco_deleted_session_ids',
       'coco_pending_deletes',
@@ -316,6 +321,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       'coco_climbs',
       'coco_sessions',
       'coco_named_projects',
+      'coco_climb_presets',
+      'coco_session_pending',
       'coco_deleted_climb_ids',
       'coco_deleted_session_ids',
       'coco_pending_deletes',
