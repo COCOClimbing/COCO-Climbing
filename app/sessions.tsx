@@ -1094,6 +1094,8 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
           {pending.map(p => (
             <SwipeToDelete
               key={p.pendingId}
+              // Placeholder cards have no bottom margin, so the button is full height
+              heightOffset={0}
               onSwipeStart={() => detailScrollRef.current?.setNativeProps({ scrollEnabled: false })}
               onSwipeEnd={() => detailScrollRef.current?.setNativeProps({ scrollEnabled: true })}
               onDelete={() => skipPending(p)}
