@@ -106,7 +106,6 @@ import PhotoViewer, { usePhotoOrigins, PhotoClipContext } from '../components/Ph
 import { MediaBox } from '../components/TrainingEntry';
 import UnderlineTabs, { UnderlineTab } from '../components/UnderlineTabs';
 import QRCode from 'react-native-qrcode-svg';
-import { profileLink } from '../utils/profileLinks';
 import PhotoGallery from '../components/PhotoGallery';
 import { getMyGalleryPhotos, getFriendGalleryPhotos } from '../utils/gallery';
 import StatusBarFade from '../components/StatusBarFade';
@@ -148,7 +147,8 @@ function gymReason(c: GymClimberResult): string {
   return `${c.sharedSessions > 1 ? `${c.sharedSessions} sessions at ` : 'Climbs at '}${c.gym}`;
 }
 
-const INVITE_MESSAGE = 'Join me on COCO and track your climbs https://apps.apple.com/app/id6762497120';
+const APP_STORE_URL = 'https://apps.apple.com/app/id6762497120';
+const INVITE_MESSAGE = `Join me on COCO and track your climbs ${APP_STORE_URL}`;
 
 type FriendWithActivity = FriendProfile & {
   recentClimbCount: number;
@@ -2874,12 +2874,12 @@ export default function FriendsScreen() {
                     {username ? (
                       <>
                         <View style={[styles.qrCard, { backgroundColor: '#fff', borderColor: colors.border }]}>
-                          <QRCode value={profileLink(username)} size={220} color="#111" backgroundColor="#fff" />
+                          <QRCode value={APP_STORE_URL} size={220} color="#111" backgroundColor="#fff" />
                         </View>
                         <Text style={[styles.qrName, { color: colors.textPrimary }]}>{profileName || 'You'}</Text>
                         <Text style={[styles.personRowSub, { color: colors.textSecondary }]}>@{username}</Text>
                         <Text style={[styles.suggestHint, { color: colors.textMuted, marginTop: SPACING.lg }]}>
-                          Friends can scan this with their iPhone camera to open your profile in COCO.
+                          Friends can scan this with their iPhone camera to get COCO, then search @{username} to follow you.
                         </Text>
                       </>
                     ) : (
