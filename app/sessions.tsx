@@ -1617,11 +1617,24 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
             <Text style={[styles.pickerTitle, { color: colors.textPrimary }]}>Load a preset</Text>
             <ScrollView style={{ maxHeight: 360 }}>
               {(presetPicker ?? []).map(p => (
-                <TouchableOpacity key={p.id} style={[styles.pickerRow, { borderColor: colors.border }]} onPress={() => loadPreset(p)}>
-                  <Text style={[styles.pickerName, { color: colors.textPrimary }]} numberOfLines={1}>{p.name}</Text>
-                  <Text style={[styles.pickerMeta, { color: colors.textMuted }]} numberOfLines={1}>
-                    {p.climbs.length} {p.climbs.length === 1 ? 'climb' : 'climbs'} · {p.climbs.map(c => c.grade).filter(Boolean).join(' · ')}
-                  </Text>
+                <TouchableOpacity
+                  key={p.id}
+                  style={[styles.pickerRow, { backgroundColor: colors.bgCard, borderColor: colors.border }]}
+                  onPress={() => loadPreset(p)}
+                  activeOpacity={0.6}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Load ${p.name}`}
+                >
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.pickerName, { color: colors.textPrimary }]} numberOfLines={1}>{p.name}</Text>
+                    <Text style={[styles.pickerMeta, { color: colors.textMuted }]} numberOfLines={1}>
+                      {p.climbs.length} {p.climbs.length === 1 ? 'climb' : 'climbs'} · {p.climbs.map(c => c.grade).filter(Boolean).join(' · ')}
+                    </Text>
+                  </View>
+                  <View style={[styles.pickerAdd, { backgroundColor: colors.accentSoft, borderColor: colors.accent }]}>
+                    <Ionicons name="add" size={16} color={colors.accent} />
+                    <Text style={[styles.pickerAddTxt, { color: colors.accent }]}>Load</Text>
+                  </View>
                 </TouchableOpacity>
               ))}
             </ScrollView>
@@ -1782,7 +1795,12 @@ const styles = StyleSheet.create({
   pickerBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'center', padding: SPACING.lg },
   pickerCard: { borderRadius: 16, borderWidth: 1, padding: SPACING.lg },
   pickerTitle: { fontSize: FONTS.sizes.lg, fontFamily: FONTS.family.bold, marginBottom: SPACING.md },
-  pickerRow: { paddingVertical: SPACING.md, borderBottomWidth: StyleSheet.hairlineWidth },
+  pickerRow: {
+    flexDirection: 'row', alignItems: 'center', gap: SPACING.md,
+    borderRadius: 12, borderWidth: 1, padding: SPACING.md, marginBottom: SPACING.sm,
+  },
+  pickerAdd: { flexDirection: 'row', alignItems: 'center', gap: 2, borderRadius: 8, borderWidth: 1, paddingHorizontal: SPACING.sm, paddingVertical: 6 },
+  pickerAddTxt: { fontSize: FONTS.sizes.sm, fontFamily: FONTS.family.semibold },
   pickerName: { fontSize: FONTS.sizes.md, fontFamily: FONTS.family.semibold },
   pickerMeta: { fontSize: FONTS.sizes.xs, fontFamily: FONTS.family.regular, marginTop: 2 },
   pickerCancel: { alignItems: 'center', paddingTop: SPACING.md },
