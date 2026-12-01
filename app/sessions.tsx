@@ -20,7 +20,7 @@ import {
   getOrCreateSessionForDate, createNewSession, saveSession, saveClimb,
   getTodayISO, setActiveSessionId, getActiveSessionId, endSession,
   setSessionsRefreshCallback, setSessionsScrollTopCallback, cleanupEmptySessions, restoreActiveSession, isInitialSyncSettled,
-  triggerFeedRefresh, triggerStatsRefresh,
+  triggerFeedRefresh, triggerStatsRefresh, triggerProjectsRefresh,
 } from '../utils/storage';
 import FriendPicker from '../components/FriendPicker';
 import ClimbCard from '../components/ClimbCard';
@@ -614,6 +614,7 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
         await saveSession(updated);
         if (user) syncSessionToCloud(updated, user.id).catch(() => {});
         triggerFeedRefresh();
+        triggerProjectsRefresh();
         setDays(prev => prev.map(d => d.sessionId === sessionId ? { ...d, mediaUris: updatedUris, mediaTypes: updatedTypes } : d));
       }
       for (let i = 0; i < permanentItems.length; i++) {
@@ -749,6 +750,7 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
         await saveSession(updated);
         if (user) syncSessionToCloud(updated, user.id).catch(() => {});
         triggerFeedRefresh();
+        triggerProjectsRefresh();
         const dayUpdater = (d: DaySession): DaySession =>
           d.sessionId === sessionId ? { ...d, mediaUris: updatedUris, mediaTypes: updatedTypes } : d;
         setDays(prev => prev.map(dayUpdater));

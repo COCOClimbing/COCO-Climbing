@@ -1,5 +1,6 @@
 import { supabase } from './supabase';
-import { getAllSessions, getAllClimbs } from './storage';
+import { getAllSessions, getAllClimbs, getAllNamedProjects, NamedProject } from './storage';
+import { Climb, Session } from './theme';
 import * as FileSystem from 'expo-file-system/legacy';
 import { isDeadMediaUrl } from './cloudSync';
 import { finishedSessions } from './friendsApi';
@@ -30,8 +31,12 @@ export async function getMyGalleryPhotos(): Promise<string[]> {
       .filter(c => c.sessionId === s.id)
       .flatMap(c => photosOf(c.mediaUris, c.mediaTypes, c.mediaUri, c.mediaType)),
   ]);
-  // Local file:// paths can outlive their file (e.g. image-picker cache
-  // cleared, or a reinstall), so drop any that no longer exist.
+  return viewablePhotos(uris);
+}
+
+// Local file:// paths can outlive their file (e.g. image-picker cache
+// cleared, or a reinstall), so drop any that no longer exist.
+async function viewablePhotos(uris: string[]): Promise<string[]> {
   const candidates = dedupe(uris.filter(u => !isDeadMediaUrl(u)));
   const exists = await Promise.all(candidates.map(u =>
     u.startsWith('file:')
@@ -39,6 +44,36 @@ export async function getMyGalleryPhotos(): Promise<string[]> {
       : Promise.resolve(true),
   ));
   return candidates.filter((_, i) => exists[i]);
+}
+
+// A project's photos: the ones added to the project itself, then, newest climb
+// first, those from every climb logged on it and the session it was logged in
+// (photos added when ending a session are saved on the session, not a climb).
+// They're read from the climbs and sessions rather than copied onto the
+// project, so adding, removing or uploading one there always shows here too.
+export function projectPhotoUris(
+  project: Pick<NamedProject, 'id' | 'mediaUris' | 'mediaTypes'>, climbs: Climb[], sessions: Session[],
+): string[] {
+  const sessionById = new Map(sessions.map(s => [s.id, s]));
+  return dedupe([
+    ...photosOf(project.mediaUris, project.mediaTypes),
+    ...climbs
+      .filter(c => c.projectId === project.id)
+      .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+      .flatMap(c => {
+        const s = sessionById.get(c.sessionId);
+        return [
+          ...photosOf(c.mediaUris, c.mediaTypes, c.mediaUri, c.mediaType),
+          ...(s ? photosOf(s.mediaUris, s.mediaTypes, s.mediaUri, s.mediaType) : []),
+        ];
+      }),
+  ]);
+}
+
+export async function getProjectPhotos(projectId: string): Promise<string[]> {
+  const [projects, climbs, sessions] = await Promise.all([getAllNamedProjects(), getAllClimbs(), getAllSessions()]);
+  const project = projects.find(p => p.id === projectId) ?? { id: projectId };
+  return viewablePhotos(projectPhotoUris(project, climbs, sessions));
 }
 
 // Another user's photos. `climbs` is their full climb list (already loaded by

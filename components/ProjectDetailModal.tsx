@@ -8,7 +8,11 @@ import PushScreen from './PushScreen';
 import { useTabBarSpace } from './BottomTabBar';
 import { FONTS, SPACING, CLIMB_TYPES, HOLD_COLORS, Climb, HoldColorId } from '../utils/theme';
 import { getAllClimbs, getAllSessions, NamedProject } from '../utils/storage';
+import { getProjectPhotos } from '../utils/gallery';
 import { GradeBadge, HoldColorDot } from './UI';
+import { NaturalPhoto } from './SessionCard';
+import PhotoViewer, { usePhotoOrigins } from './PhotoViewer';
+import { TabSwipeGuard } from '../utils/useTabSwipe';
 import { format, parseISO } from 'date-fns';
 
 interface Props {
@@ -54,12 +58,27 @@ export default function ProjectDetailModal({ visible, project: projectProp, refr
   if (projectProp) lastProject.current = projectProp;
   const project = projectProp ?? lastProject.current;
   const [entries, setEntries] = useState<ClimbEntry[]>([]);
+  // Kept with the project they belong to, so another project's never show
+  const [photos, setPhotos] = useState<{ projectId: string; uris: string[] } | null>(null);
+  const scrollRef = useRef<ScrollView>(null);
+  const { origins, register } = usePhotoOrigins();
+  const [viewer, setViewer] = useState<{ uris: string[]; index: number } | null>(null);
 
   useEffect(() => {
     if (visible && project) {
       load();
     }
   }, [visible, project, refreshKey]);
+
+  const projectId = project?.id;
+  useEffect(() => {
+    if (!visible || !projectId) return;
+    let cancelled = false;
+    getProjectPhotos(projectId)
+      .then(uris => { if (!cancelled) setPhotos({ projectId, uris }); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [visible, projectId, refreshKey]);
 
   async function load() {
     if (!project) return;
@@ -155,8 +174,25 @@ export default function ProjectDetailModal({ visible, project: projectProp, refr
           </View>
         </View>
 
-        {/* Climb log entries */}
-        <ScrollView contentContainerStyle={ss.scrollContent} showsVerticalScrollIndicator={false}>
+        {/* Photos, then climb log entries */}
+        <ScrollView ref={scrollRef} contentContainerStyle={ss.scrollContent} showsVerticalScrollIndicator={false}>
+          {photos && photos.projectId === project.id && photos.uris.length > 0 && (
+            <View style={[ss.photos, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
+              <Text style={[ss.photosLabel, { color: colors.textMuted, fontFamily: FONTS.family.regular }]}>MEDIA</Text>
+              <TabSwipeGuard>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={ss.photoStrip}>
+                  {photos.uris.map((uri, index) => (
+                    <NaturalPhoto
+                      key={uri}
+                      uri={uri}
+                      viewRef={register(uri, 10)}
+                      onPress={() => setViewer({ uris: photos.uris, index })}
+                    />
+                  ))}
+                </ScrollView>
+              </TabSwipeGuard>
+            </View>
+          )}
           {entries.length === 0 ? (
             <View style={ss.empty}>
               <Text style={[ss.emptyTitle, { color: colors.textSecondary, fontFamily: FONTS.family.semibold }]}>
@@ -213,6 +249,9 @@ export default function ProjectDetailModal({ visible, project: projectProp, refr
           )}
           <View style={{ height: tabBarSpace }} />
         </ScrollView>
+        {viewer && (
+          <PhotoViewer uris={viewer.uris} initialIndex={viewer.index} origins={origins} clipTo={scrollRef} onClose={() => setViewer(null)} />
+        )}
     </PushScreen>
   );
 }
@@ -232,6 +271,9 @@ const ss = StyleSheet.create({
   summaryTypeRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   summaryDays: { fontSize: FONTS.sizes.sm },
   scrollContent: { padding: SPACING.lg },
+  photos: { borderRadius: 12, borderWidth: 1, padding: SPACING.lg, marginBottom: SPACING.md },
+  photosLabel: { fontSize: FONTS.sizes.xs, letterSpacing: 1.5, marginBottom: SPACING.sm },
+  photoStrip: { gap: SPACING.sm },
   empty: { alignItems: 'center', paddingTop: 60, paddingHorizontal: SPACING.xl },
   emptyTitle: { fontSize: FONTS.sizes.md, marginBottom: SPACING.sm, textAlign: 'center' },
   emptySubtitle: { fontSize: FONTS.sizes.sm, textAlign: 'center', lineHeight: 20 },

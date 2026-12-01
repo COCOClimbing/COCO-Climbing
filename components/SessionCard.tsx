@@ -84,7 +84,8 @@ export async function prefetchSessionCards(days: DaySession[], timeoutMs = 1500,
 
 const NATURAL_PHOTO_MAX_RETRIES = 3;
 
-function NaturalPhoto({ uri, onPress, viewRef }: { uri: string; onPress: () => void; viewRef?: (el: View | null) => void }) {
+// A photo in its real shape (never cropped): fixed height, width to match.
+export function NaturalPhoto({ uri, onPress, viewRef }: { uri: string; onPress: () => void; viewRef?: (el: View | null) => void }) {
   const [imgWidth, setImgWidth] = useState<number | null>(photoWidthCache[uri] ?? null);
   const [retryCount, setRetryCount] = useState(0);
   const [failed, setFailed] = useState(false);

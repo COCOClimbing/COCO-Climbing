@@ -236,7 +236,15 @@ export default function ProjectsScreen() {
         sendLabel="Project"
         sendColor={colors.accent}
       >
-      <View style={[styles.projectCard, styles.pastCard, { backgroundColor: colors.bgCard, borderColor: colors.border, borderLeftColor: colors.accentGreen }]}>
+      <TouchableOpacity
+        style={[styles.projectCard, styles.pastCard, { backgroundColor: colors.bgCard, borderColor: colors.border, borderLeftColor: colors.accentGreen }]}
+        onPress={() => setDetailProject(
+          namedProjects.find(p => p.id === item.projectId)
+          // Past projects are built from climbs, so one may have no saved project record
+          ?? { id: item.projectId, name: item.projectName || 'Unnamed', grade: item.grade, type: item.type, createdAt: item.sentDate ?? new Date().toISOString() },
+        )}
+        activeOpacity={0.75}
+      >
         <View style={styles.projectLeft}>
           <GradeBadge grade={item.grade} outcome="send" />
           <Text style={[styles.projectType, { color: colors.textMuted }]}>{typeInfo?.label}</Text>
@@ -255,7 +263,8 @@ export default function ProjectsScreen() {
         <View style={[styles.sentBadge, { backgroundColor: colors.accentGreenSoft, borderColor: colors.accentGreen }]}>
           <Text style={[styles.sentBadgeTxt, { color: colors.accentGreen, fontFamily: FONTS.family.bold }]}>Sent</Text>
         </View>
-      </View>
+        <Text style={[styles.chevron, { color: colors.textMuted }]}>›</Text>
+      </TouchableOpacity>
       </SwipeableProjectCard>
     );
   }
