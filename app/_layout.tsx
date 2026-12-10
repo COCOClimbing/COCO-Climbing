@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Linking, Animated, Easing } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, Linking, Animated, Easing, AppState } from 'react-native';
 import * as Updates from 'expo-updates';
 import * as Sentry from '@sentry/react-native';
 import { supabase } from '../utils/supabase';
@@ -43,7 +43,8 @@ import WelcomeScreen, { hasSeenWelcome } from './welcome';
 const SHOW_WELCOME_SLIDES = false;
 import OnboardingScreen, { getOnboardingPrefs } from './onboarding';
 import { getCloudProfile } from '../utils/cloudSync';
-import { restoreActiveSession } from '../utils/storage';
+import { restoreActiveSession, triggerSessionsRefresh, triggerFeedRefresh, triggerStatsRefresh, getActiveSessionId } from '../utils/storage';
+import { importPendingLockScreenClimbs, subscribeToLockScreenLogs, refreshLiveActivity } from '../utils/liveActivity';
 import { registerForPushNotifications, useNotificationTapRouting } from '../utils/notifications';
 import { markUpdateCheckSettled } from '../utils/updateGate';
 import { useProfileLinkRouting } from '../utils/profileLinks';
@@ -351,6 +352,24 @@ function RootLayout() {
   // Sessions tab happens to mount first.
   useEffect(() => {
     restoreActiveSession();
+  }, []);
+
+  // Climbs logged from the lock-screen Live Activity: import them when they're
+  // logged (if JS is running) and whenever the app comes back to the foreground.
+  useEffect(() => {
+    const onImported = () => {
+      triggerSessionsRefresh();
+      triggerFeedRefresh();
+      triggerStatsRefresh();
+      const id = getActiveSessionId();
+      if (id) refreshLiveActivity(id);
+    };
+    const unsubscribe = subscribeToLockScreenLogs(onImported);
+    const sub = AppState.addEventListener('change', s => {
+      if (s !== 'active') return;
+      importPendingLockScreenClimbs().then(n => { if (n > 0) onImported(); }).catch(() => {});
+    });
+    return () => { unsubscribe(); sub.remove(); };
   }, []);
 
   useEffect(() => {

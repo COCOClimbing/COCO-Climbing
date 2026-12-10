@@ -64,6 +64,8 @@
     <string>COCO uses your microphone to record climb videos.</string>
     <key>NSPhotoLibraryUsageDescription</key>
     <string>COCO saves climb photos and videos to your library.</string>
+    <key>NSSupportsLiveActivities</key>
+    <true/>
     <key>NSUserNotificationsUsageDescription</key>
     <string>COCO notifies you when friends tag you in a climbing session.</string>
     <key>RCTNewArchEnabled</key>

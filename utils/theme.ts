@@ -483,6 +483,7 @@ export interface Climb {
   holdColor?: HoldColorId;  // gym hold color of the route (indoor climbs only)
   boardName?: string;       // board climbs: which board (e.g. Kilter); the problem's name is routeName
   boardAngle?: number;      // board climbs: board angle in degrees
+  needsDetails?: boolean;   // logged from the lock screen; cleared when edited in the app (local only)
 }
 
 export interface Session {
