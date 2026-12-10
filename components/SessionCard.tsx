@@ -11,6 +11,8 @@ import ShakaIcon from './ShakaIcon';
 import { FONTS, SPACING, CLIMB_TYPES } from '../utils/theme';
 import { DaySession, sessionStats, sessionTimeOfDay, sessionStartTime, isTrainingClimb, TRAINING_KIND_LABEL } from '../utils/sessionHelpers';
 import { formatRelativeDate } from '../utils/formatRelativeDate';
+import FeedVideo from './FeedVideo';
+import { isVideoUri } from '../utils/media';
 import { format } from 'date-fns';
 import Avatar from './Avatar';
 import SwipeableComment from './SwipeableComment';
@@ -25,7 +27,6 @@ import {
 import { sendCommentLikeNotification, sendMentionNotifications } from '../utils/notifications';
 import PhotoViewer, { usePhotoOrigins, PhotoClipContext } from './PhotoViewer';
 import { TabSwipeGuard } from '../utils/useTabSwipe';
-import VideoPlaceholder, { isVideoUri } from './VideoPlaceholder';
 import BoldIcon from './BoldIcon';
 import { sessionTypeSummary, stackTypeLabel } from './share/shareStats';
 
@@ -127,8 +128,6 @@ export function NaturalPhoto({ uri, onPress, viewRef }: { uri: string; onPress: 
   const { opacity, onDone } = useGroupedPhoto(uri);
   useEffect(() => { if (failed) onDone(); }, [failed]);
 
-  // Videos need COCO 1.1.7; show an update tile instead of skipping them
-  if (isVideoUri(uri)) return <VideoPlaceholder style={{ width: Math.round(PHOTO_HEIGHT * 0.75), height: PHOTO_HEIGHT, borderRadius: 10 }} />;
   if (failed) return null;
   // Until its size is known, a portrait-shaped spot holds the photo's place
   // so the card doesn't jump when it arrives
@@ -431,8 +430,18 @@ export default function SessionCard({
           style={styles.photoStrip}
           contentContainerStyle={styles.photoStripContent}
         >
-          <PhotoGroup uris={allMedia.map(m => m.uri)}>
-          {allMedia.map((item, idx) => (
+          {/* Videos don't report into the group, so only photos hold the fade-in */}
+          <PhotoGroup uris={allMedia.filter(m => !isVideoUri(m.uri)).map(m => m.uri)}>
+          {allMedia.map((item, idx) => isVideoUri(item.uri) ? (
+            <FeedVideo
+              key={idx}
+              uri={item.uri}
+              height={PHOTO_HEIGHT}
+              viewRef={registerPhoto(item.uri)}
+              suspended={viewerUris !== null}
+              onPress={() => { setViewerUris(allMedia.map(m => m.uri)); setViewerIndex(idx); }}
+            />
+          ) : (
             <NaturalPhoto
               key={idx}
               uri={item.uri}

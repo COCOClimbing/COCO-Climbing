@@ -35,7 +35,8 @@ import MiniCalendar from '../components/MiniCalendar';
 import { useNav } from '../utils/NavigationContext';
 import { syncSessionToCloud, deleteR2MediaUrls } from '../utils/cloudSync';
 import { TabSwipeGuard } from '../utils/useTabSwipe';
-import { uploadMedia, shrinkPhotoForUpload } from '../utils/mediaUpload';
+import MediaThumb from '../components/MediaThumb';
+import { compressAndUpload, PICKER_OPTIONS, dropLongVideos, assetType, localExt, uploadExt } from '../utils/mediaUpload';
 import { DaySession, sessionStats, mergeClimbs, sessionTimeOfDay, formatSessionLabel, TRAINING_KIND_LABEL, trainingKind } from '../utils/sessionHelpers';
 import SessionCard, { prefetchSessionCards } from '../components/SessionCard';
 import { SessionStatsBlock } from '../components/SessionBreakdown';
@@ -531,8 +532,8 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
   }
 
   async function handlePickActiveSessionMedia(sessionId: string, currentMediaItems: { uri: string; type: 'photo' | 'video' }[], setMediaItems: (items: { uri: string; type: 'photo' | 'video' }[]) => void, notes: string, friends: { id: string; name: string }[], location: string) {
-    Alert.alert('Add Photo', 'Choose source', [
-      { text: 'Take Photo',    onPress: () => launchActiveSessionMedia('camera', sessionId, currentMediaItems, setMediaItems, notes, friends, location) },
+    Alert.alert('Add Photo or Video', 'Choose source', [
+      { text: 'Camera',        onPress: () => launchActiveSessionMedia('camera', sessionId, currentMediaItems, setMediaItems, notes, friends, location) },
       { text: 'Photo Library', onPress: () => launchActiveSessionMedia('library', sessionId, currentMediaItems, setMediaItems, notes, friends, location) },
       { text: 'Cancel', style: 'cancel' },
     ]);
@@ -547,9 +548,11 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
       if (status !== 'granted') { Alert.alert('Permission needed', 'Please allow photo library access in Settings.'); return; }
     }
     const result = source === 'camera'
-      ? await ImagePicker.launchCameraAsync({ mediaTypes: ImagePicker.MediaTypeOptions.Images, quality: 0.85 })
-      : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ImagePicker.MediaTypeOptions.Images, quality: 0.85, allowsMultipleSelection: true });
+      ? await ImagePicker.launchCameraAsync(PICKER_OPTIONS)
+      : await ImagePicker.launchImageLibraryAsync({ ...PICKER_OPTIONS, allowsMultipleSelection: true });
     if (result.canceled || !result.assets?.length) return;
+    const assets = dropLongVideos(result.assets);
+    if (!assets.length) return;
     if (!user) return;
 
     const startIdx = currentMediaItems.length;
@@ -557,16 +560,16 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
     try { await FileSystem.makeDirectoryAsync(mediaDir, { intermediates: true }); } catch {}
     const permanentItems: { uri: string; type: 'photo' | 'video' }[] = [];
     const isPermanentCopy: boolean[] = [];
-    for (let i = 0; i < result.assets.length; i++) {
-      const asset = result.assets[i];
-      const destUri = `${mediaDir}session_${sessionId}_${startIdx + i}_${Date.now()}.jpg`;
+    for (let i = 0; i < assets.length; i++) {
+      const asset = assets[i];
+      const destUri = `${mediaDir}session_${sessionId}_${startIdx + i}_${Date.now()}.${localExt(asset)}`;
       try {
         await FileSystem.copyAsync({ from: asset.uri, to: destUri });
-        permanentItems.push({ uri: destUri, type: 'photo' });
+        permanentItems.push({ uri: destUri, type: assetType(asset) });
         isPermanentCopy.push(true);
       } catch (copyErr: any) {
         console.warn('[launchActiveSessionMedia] copy to permanent storage failed:', copyErr);
-        permanentItems.push({ uri: asset.uri, type: 'photo' });
+        permanentItems.push({ uri: asset.uri, type: assetType(asset) });
         isPermanentCopy.push(false);
       }
     }
@@ -593,9 +596,8 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
       const item = permanentItems[i];
       const slot = startIdx + i;
       try {
-        const path = `${user.id}/session_${sessionId}_${slot}.jpg`;
-        const compressedUri = await shrinkPhotoForUpload(item.uri, item.type);
-        const url = await uploadMedia(compressedUri, path, authSession.access_token);
+        const path = `${user.id}/session_${sessionId}_${slot}.${uploadExt(item.type)}`;
+        const url = await compressAndUpload(item.uri, item.type, path, authSession.access_token);
         resolved[slot] = { uri: url, type: item.type };
         anyUploaded = true;
       } catch (uploadErr: any) {
@@ -649,8 +651,8 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
   }
 
   async function handlePickSessionMedia() {
-    Alert.alert('Add Photo', 'Choose source', [
-      { text: 'Take Photo',    onPress: () => launchSessionMedia('camera') },
+    Alert.alert('Add Photo or Video', 'Choose source', [
+      { text: 'Camera',        onPress: () => launchSessionMedia('camera') },
       { text: 'Photo Library', onPress: () => launchSessionMedia('library') },
       { text: 'Cancel', style: 'cancel' },
     ]);
@@ -665,9 +667,11 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
       if (status !== 'granted') { Alert.alert('Permission needed', 'Please allow photo library access in Settings.'); return; }
     }
     const result = source === 'camera'
-      ? await ImagePicker.launchCameraAsync({ mediaTypes: ImagePicker.MediaTypeOptions.Images, quality: 0.85 })
-      : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ImagePicker.MediaTypeOptions.Images, quality: 0.85, allowsMultipleSelection: true });
+      ? await ImagePicker.launchCameraAsync(PICKER_OPTIONS)
+      : await ImagePicker.launchImageLibraryAsync({ ...PICKER_OPTIONS, allowsMultipleSelection: true });
     if (result.canceled || !result.assets?.length) return;
+    const assets = dropLongVideos(result.assets);
+    if (!assets.length) return;
 
     if (!user || !selectedDayRef.current) return;
 
@@ -680,19 +684,18 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
     try { await FileSystem.makeDirectoryAsync(mediaDir, { intermediates: true }); } catch {}
     const permanentItems: { uri: string; type: 'photo' | 'video' }[] = [];
     const isPermanentCopy: boolean[] = [];
-    for (let i = 0; i < result.assets.length; i++) {
-      const asset = result.assets[i];
-      const ext = 'jpg';
-      const destUri = `${mediaDir}session_${sessionId}_${startIdx + i}_${Date.now()}.${ext}`;
+    for (let i = 0; i < assets.length; i++) {
+      const asset = assets[i];
+      const destUri = `${mediaDir}session_${sessionId}_${startIdx + i}_${Date.now()}.${localExt(asset)}`;
       try {
         await FileSystem.copyAsync({ from: asset.uri, to: destUri });
-        permanentItems.push({ uri: destUri, type: 'photo' });
+        permanentItems.push({ uri: destUri, type: assetType(asset) });
         isPermanentCopy.push(true);
       } catch (copyErr: any) {
         console.warn('[launchSessionMedia] copy to permanent storage failed:', copyErr);
         // Fall back to temp URI so the photo appears immediately; upload will
         // still be attempted below, and if it succeeds the R2 URL persists.
-        permanentItems.push({ uri: asset.uri, type: 'photo' });
+        permanentItems.push({ uri: asset.uri, type: assetType(asset) });
         isPermanentCopy.push(false);
       }
     }
@@ -725,9 +728,8 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
       const item = permanentItems[i];
       const slot = startIdx + i;
       try {
-        const path = `${user.id}/session_${sessionId}_${slot}.jpg`;
-        const compressedUri = await shrinkPhotoForUpload(item.uri, item.type);
-        const url = await uploadMedia(compressedUri, path, authSession.access_token);
+        const path = `${user.id}/session_${sessionId}_${slot}.${uploadExt(item.type)}`;
+        const url = await compressAndUpload(item.uri, item.type, path, authSession.access_token);
         resolved[slot] = { uri: url, type: item.type };
         anyUploaded = true;
         // Permanent copy deleted AFTER the R2 URL is saved to local (below).
@@ -1227,9 +1229,7 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
                     delayLongPress={400}
                     style={{ marginRight: SPACING.sm }}
                   >
-                    {isVideoUri(item.uri)
-                      ? <VideoPlaceholder style={styles.mediaThumbnail} />
-                      : <Image ref={registerPhoto(item.uri, 8)} source={{ uri: item.uri }} style={styles.mediaThumbnail} resizeMode="cover" />}
+                    <MediaThumb viewRef={registerPhoto(item.uri, 8)} uri={item.uri} type={item.type} style={styles.mediaThumbnail} />
                   </TouchableOpacity>
                 ))}
                 <TouchableOpacity
@@ -1246,7 +1246,7 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
                 onPress={() => handlePickActiveSessionMedia(activeSession.sessionId, activeMediaItems, setActiveMediaItems, activeNotes, activeFriends, activeLocation)}
                 activeOpacity={0.7}
               >
-                <Text style={[styles.mediaBtnText, { color: colors.textSecondary }]}>+ Add Photo</Text>
+                <Text style={[styles.mediaBtnText, { color: colors.textSecondary }]}>+ Add Photo or Video</Text>
               </TouchableOpacity>
             )}
           </View>
@@ -1470,9 +1470,7 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
                     delayLongPress={400}
                     style={{ marginRight: SPACING.sm }}
                   >
-                    {isVideoUri(item.uri)
-                      ? <VideoPlaceholder style={styles.mediaThumbnail} />
-                      : <Image ref={registerPhoto(item.uri, 8)} source={{ uri: item.uri }} style={styles.mediaThumbnail} resizeMode="cover" />}
+                    <MediaThumb viewRef={registerPhoto(item.uri, 8)} uri={item.uri} type={item.type} style={styles.mediaThumbnail} />
                   </TouchableOpacity>
                 ))}
                 <TouchableOpacity
@@ -1489,7 +1487,7 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
                 onPress={handlePickSessionMedia}
                 activeOpacity={0.7}
               >
-                <Text style={[styles.mediaBtnText, { color: colors.textSecondary }]}>+ Add Photo</Text>
+                <Text style={[styles.mediaBtnText, { color: colors.textSecondary }]}>+ Add Photo or Video</Text>
               </TouchableOpacity>
             )}
           </View>

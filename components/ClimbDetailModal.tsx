@@ -7,9 +7,9 @@ import { useTheme } from '../utils/ThemeContext';
 import PushScreen from './PushScreen';
 import { useTabBarSpace } from './BottomTabBar';
 import { FONTS, SPACING, CLIMB_TYPES, CLIMB_OUTCOMES, HOLD_COLORS, Climb } from '../utils/theme';
+import MediaThumb from './MediaThumb';
 import { GradeBadge, OutcomeBadge, HoldColorDot } from './UI';
 import { format, parseISO } from 'date-fns';
-import VideoPlaceholder, { isVideoUri } from './VideoPlaceholder';
 
 interface Props {
   visible: boolean;
@@ -155,14 +155,11 @@ export default function ClimbDetailModal({ visible, climb: climbProp, onClose, o
               <View style={[ss.card, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
                 <Text style={[ss.sectionLabel, { color: colors.textMuted, fontFamily: FONTS.family.regular }]}>MEDIA</Text>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                  {uris.map((uri, i) => isVideoUri(uri) ? (
-                    <VideoPlaceholder key={i} style={[ss.media, i < uris.length - 1 && { marginRight: SPACING.sm }]} />
-                  ) : (
-                    <Image
+                  {uris.map((uri, i) => (
+                    <MediaThumb
                       key={i}
-                      source={{ uri }}
+                      uri={uri}
                       style={[ss.media, i < uris.length - 1 && { marginRight: SPACING.sm }]}
-                      resizeMode="cover"
                     />
                   ))}
                 </ScrollView>

@@ -22,7 +22,8 @@ import {
   saveLastOutcome, getLastOutcome,
   saveLastEnvironment, getLastEnvironment,
 } from '../utils/storage';
-import { shrinkPhotoForUpload } from '../utils/mediaUpload';
+import { PICKER_OPTIONS, dropLongVideos, assetType, uploadExt, compressAndUpload } from '../utils/mediaUpload';
+import MediaThumb from './MediaThumb';
 import { supabase } from '../utils/supabase';
 import { useAuth } from '../utils/AuthContext';
 import { Pill, Divider, HoldColorDot } from './UI';
@@ -348,31 +349,25 @@ export default function LogClimbModal({ visible, onClose, onSaved, existingClimb
   async function pickPhoto() {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (status !== 'granted') { Alert.alert('Permission needed', 'Please allow access to your photo library in Settings.'); return; }
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      quality: 0.85,
-      allowsMultipleSelection: true,
-    });
+    const result = await ImagePicker.launchImageLibraryAsync({ ...PICKER_OPTIONS, allowsMultipleSelection: true });
     if (!result.canceled && result.assets.length > 0) {
-      setMediaItems(prev => [...prev, ...result.assets.map(a => ({ uri: a.uri, type: 'photo' as const }))]);
+      const assets = dropLongVideos(result.assets);
+      setMediaItems(prev => [...prev, ...assets.map(a => ({ uri: a.uri, type: assetType(a) }))]);
     }
   }
 
   async function takePhoto() {
     const { status } = await ImagePicker.requestCameraPermissionsAsync();
     if (status !== 'granted') { Alert.alert('Permission needed', 'Please allow camera access in Settings.'); return; }
-    const result = await ImagePicker.launchCameraAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      quality: 0.85,
-    });
+    const result = await ImagePicker.launchCameraAsync(PICKER_OPTIONS);
     if (!result.canceled && result.assets[0]) {
-      setMediaItems(prev => [...prev, { uri: result.assets[0].uri, type: 'photo' as const }]);
+      setMediaItems(prev => [...prev, { uri: result.assets[0].uri, type: assetType(result.assets[0]) }]);
     }
   }
 
   function showMediaOptions() {
-    Alert.alert('Add Photo', 'Choose a source', [
-      { text: 'Take Photo',    onPress: () => takePhoto() },
+    Alert.alert('Add Photo or Video', 'Choose a source', [
+      { text: 'Camera',        onPress: () => takePhoto() },
       { text: 'Photo Library', onPress: () => pickPhoto() },
       { text: 'Cancel', style: 'cancel' },
     ]);
@@ -460,21 +455,10 @@ export default function LogClimbModal({ visible, onClose, onSaved, existingClimb
     if (outcome === 'send' || outcome === 'flash') setOutcome('attempt');
   }
 
-  async function uploadMedia(localUri: string, climbId: string): Promise<string> {
-    const path = `${user!.id}/${climbId}.jpg`;
+  async function uploadMedia(localUri: string, climbId: string, type: 'photo' | 'video'): Promise<string> {
+    const path = `${user!.id}/${climbId}.${uploadExt(type)}`;
     const { data: { session } } = await supabase.auth.getSession();
-
-    const uploadUri = await shrinkPhotoForUpload(localUri, 'photo');
-
-    const formData = new FormData();
-    formData.append('file', { uri: uploadUri, name: 'climb.jpg', type: 'image/jpeg' } as any);
-    const res = await fetch(
-      `https://coco-media.jacksonwalti.workers.dev/upload?path=${encodeURIComponent(path)}`,
-      { method: 'POST', headers: { Authorization: `Bearer ${session?.access_token}` }, body: formData }
-    );
-    if (!res.ok) throw new Error('Media upload failed');
-    const { url } = await res.json();
-    return url as string;
+    return compressAndUpload(localUri, type, path, session?.access_token ?? '');
   }
 
   async function handleSave(nameOverride?: string) {
@@ -572,7 +556,7 @@ export default function LogClimbModal({ visible, onClose, onSaved, existingClimb
         const item = mediaItems[i];
         if (user && !item.uri.startsWith('http')) {
           try {
-            const url = await uploadMedia(item.uri, `${climbId}_${i}`);
+            const url = await uploadMedia(item.uri, `${climbId}_${i}`, item.type);
             finalMediaUris.push(url);
             finalMediaTypes.push(item.type);
           } catch {
@@ -1110,9 +1094,7 @@ export default function LogClimbModal({ visible, onClose, onSaved, existingClimb
                     delayLongPress={400}
                     style={{ marginRight: SPACING.sm }}
                   >
-                    {isVideoUri(item.uri)
-                      ? <VideoPlaceholder style={styles.mediaThumbnail} />
-                      : <Image source={{ uri: item.uri }} style={styles.mediaThumbnail} resizeMode="cover" />}
+                    <MediaThumb uri={item.uri} type={item.type} style={styles.mediaThumbnail} />
                   </TouchableOpacity>
                 ))}
                 <TouchableOpacity
@@ -1129,7 +1111,7 @@ export default function LogClimbModal({ visible, onClose, onSaved, existingClimb
                 onPress={showMediaOptions}
               >
                 <Text style={[styles.mediaBtnText, { color: colors.textSecondary, fontFamily: FONTS.family.regular }]}>
-                  + Add Photo
+                  + Add Photo or Video
                 </Text>
               </TouchableOpacity>
             )}

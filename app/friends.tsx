@@ -48,6 +48,8 @@ import LikesAvatarRow from '../components/LikesAvatarRow';
 import SessionCard from '../components/SessionCard';
 import ActivityCard from '../components/ActivityCard';
 import { sessionTypeSummary, stackTypeLabel } from '../components/share/shareStats';
+import FeedVideo from '../components/FeedVideo';
+import { isVideoUri } from '../utils/media';
 import { formatRelativeDate } from '../utils/formatRelativeDate';
 import { format } from 'date-fns';
 import {
@@ -115,7 +117,6 @@ import { useEdgeSwipeBack } from '../utils/useEdgeSwipeBack';
 import { useTabSwipe, TabSwipeGuard } from '../utils/useTabSwipe';
 import PushScreen from '../components/PushScreen';
 import DiscussionScreen from '../components/DiscussionScreen';
-import VideoPlaceholder, { isVideoUri } from '../components/VideoPlaceholder';
 import BoldIcon from '../components/BoldIcon';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -160,7 +161,15 @@ const PHOTO_HEIGHT = 220;
 // Posts at the top of the feed whose photos download before it's shown.
 const PRELOAD_POSTS = 2;
 
-function NaturalPhoto({ uri, initialWidth, onPress, viewRef }: { uri: string; initialWidth?: number; onPress: () => void; viewRef?: (el: View | null) => void }) {
+// Videos in the strip get the autoplaying FeedVideo tile instead
+function NaturalPhoto(props: { uri: string; initialWidth?: number; onPress: () => void; viewRef?: (el: View | null) => void; suspended?: boolean }) {
+  if (isVideoUri(props.uri)) {
+    return <FeedVideo uri={props.uri} height={PHOTO_HEIGHT} onPress={props.onPress} viewRef={props.viewRef} suspended={props.suspended} />;
+  }
+  return <NaturalPhotoImage {...props} />;
+}
+
+function NaturalPhotoImage({ uri, initialWidth, onPress, viewRef }: { uri: string; initialWidth?: number; onPress: () => void; viewRef?: (el: View | null) => void }) {
   // Until the photo's real shape is known it holds a portrait-shaped spot, so
   // the post keeps its photo row from the start and nothing below it moves
   // when the photo arrives. Its true width comes from the download itself
@@ -172,8 +181,6 @@ function NaturalPhoto({ uri, initialWidth, onPress, viewRef }: { uri: string; in
   const { opacity, onDone } = useGroupedPhoto(uri);
   useEffect(() => { if (failed) onDone(); }, [failed]);
 
-  // Videos need COCO 1.1.7; show an update tile instead of skipping them
-  if (isVideoUri(uri)) return <VideoPlaceholder style={{ width: Math.round(PHOTO_HEIGHT * 0.75), height: PHOTO_HEIGHT, borderRadius: 10 }} />;
   if (failed) return null;
   return (
     <TouchableOpacity activeOpacity={0.85} onPress={onPress}>
@@ -1627,7 +1634,7 @@ export default function FriendsScreen() {
       // front made the avatars, the applaud icon and the top post's photos
       // wait behind them (blank on screen). They load in screen order as
       // their posts render, and hold their space until then (NaturalPhoto).
-      const topUris = [...new Set(deduped.slice(0, PRELOAD_POSTS).flatMap(e => e.sessionPhotos ?? []))];
+      const topUris = [...new Set(deduped.slice(0, PRELOAD_POSTS).flatMap(e => e.sessionPhotos ?? []))].filter(u => !isVideoUri(u)); // FeedVideo loads its own
       const widthCache: Record<string, number> = {};
       const feedSessionIds = deduped.map(e => e.sessionId).filter((id): id is string => !!id);
       // Likes and comments load alongside the photos, so each post shows
@@ -2590,9 +2597,9 @@ export default function FriendsScreen() {
               style={styles.photoStrip}
               contentContainerStyle={styles.photoStripContent}
             >
-              <PhotoGroup uris={stripPhotos}>
+              <PhotoGroup uris={stripPhotos.filter(u => !isVideoUri(u))}>
               {stripPhotos.map((uri, i) => (
-                <NaturalPhoto key={i} uri={uri} initialWidth={entry.photoWidths?.[uri]} viewRef={registerPhoto(uri, 10)} onPress={() => { setViewerPhotos(stripPhotos); setViewerIndex(i); setViewerVisible(true); }} />
+                <NaturalPhoto key={i} uri={uri} suspended={viewerVisible} initialWidth={entry.photoWidths?.[uri]} viewRef={registerPhoto(uri, 10)} onPress={() => { setViewerPhotos(stripPhotos); setViewerIndex(i); setViewerVisible(true); }} />
               ))}
               </PhotoGroup>
             </ScrollView></TabSwipeGuard>
@@ -2686,9 +2693,9 @@ export default function FriendsScreen() {
                     style={styles.photoStrip}
                     contentContainerStyle={styles.photoStripContent}
                   >
-                    <PhotoGroup uris={entry.sessionPhotos}>
+                    <PhotoGroup uris={entry.sessionPhotos.filter(u => !isVideoUri(u))}>
                     {entry.sessionPhotos.map((uri, i) => (
-                      <NaturalPhoto key={i} uri={uri} initialWidth={entry.photoWidths?.[uri]} viewRef={registerPhoto(uri, 10)} onPress={() => { setViewerPhotos(entry.sessionPhotos!); setViewerIndex(i); setViewerVisible(true); }} />
+                      <NaturalPhoto key={i} uri={uri} suspended={viewerVisible} initialWidth={entry.photoWidths?.[uri]} viewRef={registerPhoto(uri, 10)} onPress={() => { setViewerPhotos(entry.sessionPhotos!); setViewerIndex(i); setViewerVisible(true); }} />
                     ))}
                     </PhotoGroup>
                   </ScrollView></TabSwipeGuard>

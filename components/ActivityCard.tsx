@@ -13,6 +13,8 @@ import DiscussionScreen from './DiscussionScreen';
 import LikesAvatarRow from './LikesAvatarRow';
 import Avatar from './Avatar';
 import { formatRelativeDate } from '../utils/formatRelativeDate';
+import FeedVideo from './FeedVideo';
+import { isVideoUri } from '../utils/media';
 import { format } from 'date-fns';
 import {
   getSessionLikes, getSessionComments, getCommentLikes,
@@ -27,7 +29,6 @@ import { TabSwipeGuard } from '../utils/useTabSwipe';
 import { StreakBanner } from './StreakBadge';
 import { AchievementsStat, SessionAwards } from './AchievementIcons';
 import { BadgeId, Trophy } from '../utils/achievements';
-import VideoPlaceholder, { isVideoUri } from './VideoPlaceholder';
 import BoldIcon from './BoldIcon';
 import { sessionTypeSummary, stackTypeLabel } from './share/shareStats';
 
@@ -40,8 +41,6 @@ function NaturalPhoto({ uri, initialWidth, onPress, viewRef }: { uri: string; in
   const [failed, setFailed] = useState(false);
   const shownWidth = imgWidth ?? Math.round(PHOTO_HEIGHT * 0.75);
 
-  // Videos need COCO 1.1.7; show an update tile instead of skipping them
-  if (isVideoUri(uri)) return <VideoPlaceholder style={{ width: Math.round(PHOTO_HEIGHT * 0.75), height: PHOTO_HEIGHT, borderRadius: 10 }} />;
   if (failed) return null;
   return (
     <TouchableOpacity activeOpacity={0.85} onPress={onPress}>
@@ -404,7 +403,16 @@ export default function ActivityCard({
           style={styles.photoStrip}
           contentContainerStyle={styles.photoStripContent}
         >
-          {entry.sessionPhotos.map((uri, i) => (
+          {entry.sessionPhotos.map((uri, i) => isVideoUri(uri) ? (
+            <FeedVideo
+              key={i}
+              uri={uri}
+              height={PHOTO_HEIGHT}
+              viewRef={registerPhoto(uri)}
+              suspended={viewerUris !== null}
+              onPress={() => { setViewerUris(entry.sessionPhotos!); setViewerIndex(i); }}
+            />
+          ) : (
             <NaturalPhoto
               key={i}
               uri={uri}

@@ -3,6 +3,31 @@ import { View, Text, ScrollView, Modal, TouchableOpacity, Animated, Dimensions }
 import { Ionicons } from '@expo/vector-icons';
 import { FONTS } from '../utils/theme';
 import ZoomablePhoto, { Rect } from './ZoomablePhoto';
+import { useVideoPlayer, VideoView } from 'expo-video';
+import { isVideoUri } from '../utils/media';
+
+// One video page of the viewer: native iOS controls (scrubber, play/pause),
+// with sound, playing only while it's the page on screen.
+function ViewerVideo({ uri, width, height, active }: { uri: string; width: number; height: number; active: boolean }) {
+  const player = useVideoPlayer(uri, p => {
+    p.loop = true;
+    p.muted = false;
+  });
+  useEffect(() => {
+    try { active ? player.play() : player.pause(); } catch {}
+  }, [active, player]);
+  return (
+    <View style={{ width, height, justifyContent: 'center' }}>
+      <VideoView
+        player={player}
+        style={{ width, height: height * 0.8 }}
+        contentFit="contain"
+        nativeControls
+        fullscreenOptions={{ enable: false }}
+      />
+    </View>
+  );
+}
 import { TabSwipeGuard } from '../utils/useTabSwipe';
 
 type Measurable = { measureInWindow: (cb: (x: number, y: number, w: number, h: number) => void) => void };
@@ -40,7 +65,7 @@ interface Props {
   clipTo?: React.RefObject<ScrollView | null> | null;
 }
 
-// Full-screen photo viewer: swipe between photos, pinch/double-tap to zoom, drag
+// Full-screen photo/video viewer: swipe between them, pinch/double-tap to zoom photos, drag
 // down to shrink the photo and fade the backdrop away, revealing the screen behind;
 // let go and it settles back onto its thumbnail. Mount it only while open.
 export default function PhotoViewer({ uris, initialIndex, onClose, origins, clipTo }: Props) {
@@ -120,7 +145,9 @@ export default function PhotoViewer({ uris, initialIndex, onClose, origins, clip
           onMomentumScrollEnd={e => setIndex(Math.round(e.nativeEvent.contentOffset.x / width))}
           style={{ flex: 1 }}
         >
-          {uris.map((uri, i) => (
+          {uris.map((uri, i) => isVideoUri(uri) ? (
+            <ViewerVideo key={i} uri={uri} width={width} height={height} active={i === index} />
+          ) : (
             <ZoomablePhoto
               key={i}
               uri={uri}

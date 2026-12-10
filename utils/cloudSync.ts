@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as FileSystem from 'expo-file-system/legacy';
 import { supabase } from './supabase';
 import { getAllClimbs, getAllSessions, getAllNamedProjects, bulkSaveClimbs, bulkSaveSessions, bulkSaveNamedProjects, NamedProject, triggerClimbsRefresh, triggerFeedRefresh, getDeletedClimbIds, getDeletedSessionIds, getPendingDeletes, removePendingDelete } from './storage';
-import { uploadMedia, listMediaKeys, deleteMedia, shrinkPhotoForUpload } from './mediaUpload';
+import { listMediaKeys, deleteMedia, compressAndUpload, uploadExt } from './mediaUpload';
 
 const SUPABASE_STORAGE_HOST = 'oexaqytotrxqbxmzqabu.supabase.co/storage';
 const R2_MIGRATION_FLAG = 'coco_r2_migration_v3';
@@ -341,7 +341,7 @@ async function uploadClimbMedia(climb: Climb, userId: string): Promise<void> {
     try {
       const ext = type === 'video' ? 'mp4' : 'jpg';
       const path = `${userId}/${climb.id}_${i}.${ext}`;
-      uploaded.set(uri, await uploadMedia(await shrinkPhotoForUpload(uri, type), path, session.access_token));
+      uploaded.set(uri, await compressAndUpload(uri, type, path, session.access_token));
     } catch {
       // Keep the local uri; reuploadMissingMedia retries on a later launch
     }
@@ -400,7 +400,7 @@ export async function syncSessionToCloud(sessionArg: Session, userId: string): P
         try {
           const ext = type === 'video' ? 'mp4' : 'jpg';
           const path = `${userId}/session_${session.id}_${i}.${ext}`;
-          uploaded.set(uri, await uploadMedia(await shrinkPhotoForUpload(uri, type), path, authSession.access_token));
+          uploaded.set(uri, await compressAndUpload(uri, type, path, authSession.access_token));
         } catch { /* keep the local uri for the next attempt */ }
       }
       if (uploaded.size > 0) {
@@ -510,10 +510,10 @@ export async function syncProjectToCloud(projectArg: NamedProject, userId: strin
         if (uri.startsWith('http')) continue;
         const type: 'photo' | 'video' = project.mediaTypes?.[i] ?? 'photo';
         try {
-          const path = `${userId}/project_${project.id}_${Date.now()}_${i}.jpg`;
+          const path = `${userId}/project_${project.id}_${Date.now()}_${i}.${uploadExt(type)}`;
           // Don't let a stalled upload hang forever; the next sync tries again
           const url = await Promise.race([
-            (async () => uploadMedia(await shrinkPhotoForUpload(uri, type), path, authSession.access_token))(),
+            compressAndUpload(uri, type, path, authSession.access_token),
             new Promise<never>((_, rej) => setTimeout(() => rej(new Error('upload timed out')), 60000)),
           ]);
           uploaded.set(uri, url);
@@ -658,7 +658,19 @@ export function rowToClimb(row: any): Climb {
 }
 
 // ─── Re-upload media that failed to upload originally ────────────────────────
-export async function reuploadMissingMedia(userId: string): Promise<void> {
+// Launch sync and pull-to-refresh both call this; a long video upload meant a
+// second run could start before the first finished. Callers share the run
+// that's already going.
+let reuploadRun: Promise<void> | null = null;
+
+export function reuploadMissingMedia(userId: string): Promise<void> {
+  if (!reuploadRun) {
+    reuploadRun = runReuploadMissingMedia(userId).finally(() => { reuploadRun = null; });
+  }
+  return reuploadRun;
+}
+
+async function runReuploadMissingMedia(userId: string): Promise<void> {
   const { data: { session } } = await supabase.auth.getSession();
   if (!session) return;
 
@@ -687,7 +699,7 @@ export async function reuploadMissingMedia(userId: string): Promise<void> {
       try {
         const ext = type === 'video' ? 'mp4' : 'jpg';
         const path = `${userId}/${climb.id}_${i}.${ext}`;
-        patch.uploaded.set(uri, await uploadMedia(await shrinkPhotoForUpload(uri, type), path, session.access_token));
+        patch.uploaded.set(uri, await compressAndUpload(uri, type, path, session.access_token));
       } catch {
         // keep the local uri for the next attempt
       }
@@ -742,7 +754,7 @@ export async function reuploadMissingMedia(userId: string): Promise<void> {
       try {
         const ext = type === 'video' ? 'mp4' : 'jpg';
         const path = `${userId}/session_${s.id}_${i}.${ext}`;
-        patch.uploaded.set(uri, await uploadMedia(await shrinkPhotoForUpload(uri, type), path, session.access_token));
+        patch.uploaded.set(uri, await compressAndUpload(uri, type, path, session.access_token));
       } catch { /* keep the local uri for the next attempt */ }
     }
 

@@ -2,11 +2,12 @@ import React, { useContext, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Image } from 'react-native';
 import { format, parseISO } from 'date-fns';
 import { FONTS, SPACING, Climb, CLIMB_TYPES } from '../utils/theme';
+import MediaThumb from './MediaThumb';
 import { useTheme } from '../utils/ThemeContext';
 import PhotoViewer, { usePhotoOrigins, PhotoClipContext } from './PhotoViewer';
 import { GradeBadge } from './UI';
 import { TabSwipeGuard } from '../utils/useTabSwipe';
-import VideoPlaceholder, { isVideoUri } from './VideoPlaceholder';
+import { isVideoUri } from '../utils/media';
 interface Props {
   climb: Climb;
   // Shows an Edit button (own entries). There's no tap-through otherwise: this
@@ -102,16 +103,14 @@ export function MediaBox({ uris, types }: { uris: string[]; types?: ('photo' | '
     <View style={[styles.box, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
       <Text style={[styles.sectionLabel, { color: colors.textMuted }]}>MEDIA</Text>
       <TabSwipeGuard><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: SPACING.sm }}>
-        {uris.map((uri, i) => isVideoUri(uri) ? (
-          <VideoPlaceholder key={i} style={styles.media} />
-        ) : (
+        {uris.map((uri, i) => (
           <TouchableOpacity
             key={i}
             activeOpacity={0.85}
             disabled={!isPhoto(i)}
             onPress={() => setViewerIndex(photos.indexOf(uri))}
           >
-            <Image ref={register(uri, 8)} source={{ uri }} style={styles.media} resizeMode="cover" />
+            <MediaThumb viewRef={register(uri, 8)} uri={uri} style={styles.media} />
           </TouchableOpacity>
         ))}
       </ScrollView></TabSwipeGuard>
