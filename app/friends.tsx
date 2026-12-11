@@ -2696,7 +2696,7 @@ export default function FriendsScreen() {
                 )}
 
                 {/* No photos or videos: the session's grade graph takes their place */}
-                {!entry.sessionPhotos?.length && entry.climbs?.length ? <SessionGradeChart climbs={entry.climbs} /> : null}
+                {!entry.sessionPhotos?.length && entry.climbs?.length ? <SessionGradeChart climbs={entry.climbs} mainOnly /> : null}
 
                 {/* ── View climbs button ── */}
                 <TouchableOpacity

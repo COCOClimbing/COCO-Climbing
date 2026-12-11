@@ -446,7 +446,7 @@ export default function SessionCard({
       )}
 
       {/* No photos or videos: the session's grade graph takes their place */}
-      {!condensed && !hasMedia && <SessionGradeChart climbs={day.climbs} />}
+      {!condensed && !hasMedia && <SessionGradeChart climbs={day.climbs} mainOnly />}
 
       {/* View climbs — opens the session, like the feed's button */}
       {!condensed && (

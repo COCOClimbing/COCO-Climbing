@@ -16,13 +16,16 @@ const PAD_BOTTOM = 20;  // the lowest dot sits above the baseline, with room for
 // open circles attempts, with the area under the line shaded. One graph per
 // discipline (boulder vs rope) since their grades don't share a ladder.
 // Renders nothing when no climb has a grade it can place. Shown in an opened
-// session, and on feed/session posts that have no photos or videos.
-export default function SessionGradeChart({ climbs }: { climbs: GraphClimbs }) {
+// session, and on feed/session posts that have no photos or videos. Posts pass
+// mainOnly so a mixed session shows just its main graph (the discipline with
+// the most climbs) instead of a stack; it keeps its title so it's clear which.
+export default function SessionGradeChart({ climbs, mainOnly }: { climbs: GraphClimbs; mainOnly?: boolean }) {
   const graphs = useMemo(() => sessionGraphs(climbs), [climbs]);
   if (graphs.length === 0) return null;
+  const shown = mainOnly ? graphs.slice(0, 1) : graphs;
   return (
     <View>
-      {graphs.map(g => <GraphBlock key={g.discipline} graph={g} showTitle={graphs.length > 1} />)}
+      {shown.map(g => <GraphBlock key={g.discipline} graph={g} showTitle={graphs.length > 1} />)}
     </View>
   );
 }
