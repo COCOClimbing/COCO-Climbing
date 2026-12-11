@@ -6,8 +6,8 @@ time of writing — see "Before you start").
 ## What we decided
 
 - **Feed:** videos autoplay **muted and looping** once mostly on screen, on any connection.
-  Only the most visible video plays; it pauses when scrolled away, when the full-screen
-  viewer opens, or when the app is backgrounded. Small mute button + length badge ("0:24").
+  Every video that's mostly on screen previews at once; each pauses when scrolled away, when
+  the full-screen viewer opens, or when the app is backgrounded. Small mute button + length badge ("0:24").
 - **Tap:** opens the existing full-screen viewer with **sound** and iOS's native scrubber.
   Swiping between photos and videos works as before.
 - **Setting:** Settings → Videos → **Autoplay Videos**, **on by default**, stored per device.
@@ -35,7 +35,7 @@ time of writing — see "Before you start").
 | Piece | Where |
 |---|---|
 | Video check (by URL extension) + Autoplay setting | `utils/media.ts` |
-| Feed video tile: autoplay, one-at-a-time, mute, length badge | `components/FeedVideo.tsx` |
+| Feed video tile: autoplay (all on-screen clips), mute, length badge | `components/FeedVideo.tsx` |
 | Videos in feed strips (shared card + the feed's own cards) | `components/ActivityCard.tsx`, `app/friends.tsx`, `components/SessionCard.tsx` |
 | Full-screen viewer video pages (sound, native controls) | `components/PhotoViewer.tsx` |
 | First-frame thumbnails with ▶ badge | `components/MediaThumb.tsx` (used in sessions, Log Climb, climb detail, training) |
@@ -48,7 +48,7 @@ rejects files over 50 MB (`worker/src/index.ts`, worker version `a8fbcc08`).
 
 ## To do
 
-### 1. Fix the upload stall (blocking)
+### 1. Fix the upload stall — done (verified in the simulator 2026-12-10: a 1.8 MB clip uploaded over HTTP/2 in 2.5s)
 Videos compress fine but the upload never finishes in the simulator (only 1 has ever
 succeeded). Ruled out: the worker, bandwidth, compression, stale clips, `fetch` vs Expo's
 `uploadAsync`, background vs foreground session.
@@ -57,6 +57,12 @@ succeeded). Ruled out: the worker, bandwidth, compression, stale clips, `fetch` 
   (`expo-modules-core/ios/DevTools`) reading the upload body. If Release works, it's
   debug-only and won't affect real users.
 - If Release also stalls, keep digging in `utils/mediaUpload.ts` (`uploadVideoFile`).
+- **Found (2026-12-10):** Release stalls too. iOS sends uploads to `workers.dev` over
+  **HTTP/3**, which sends the headers but never the body, then fails with -1005 after 15s
+  (HTTP/2 uploads work). Fix: the worker also answers on **`upload.cococlimbing.com`**
+  (`worker/wrangler.toml`, deployed), the app uploads there (`WORKER_URL`), and HTTP/3 is
+  turned off for the `cococlimbing.com` zone (Speed → Optimization → Protocol Optimization).
+  `workers.dev` stays on for older app versions.
 
 ### 2. Stop duplicate uploads (bug)
 The same clip was compressed/uploaded 6 times at once — the session's own upload plus
@@ -64,7 +70,7 @@ The same clip was compressed/uploaded 6 times at once — the session's own uplo
 Add an in-flight guard (skip a run while one is active; skip uris already uploading).
 
 ### 3. Small polish
-- "Remove Photo / Remove this photo?" prompts should say video for videos (`app/sessions.tsx`, `components/LogClimbModal.tsx`).
+- ~~"Remove Photo" prompts say video for videos~~ — done (`removeMediaPrompt` in `utils/media.ts`).
 - Optional: Low Power / Low Data Mode pauses autoplay.
 
 ### 4. Older app versions
@@ -72,19 +78,10 @@ On 1.1.5/1.1.6, feed cards quietly skip videos, but climb detail / training view
 broken image. Push a small **OTA from `main`**: show a thumbnail + "Update to watch" for
 `.mp4` links. Do this before 1.1.7 is released.
 
-### 5. Own domain for media (instead of `r2.dev`)
-`r2.dev` is rate-limited and not meant for production video.
-1. **Buy a domain** — Cloudflare dashboard → Domain Registration → Register Domains
-   (e.g. `cococlimbing.app` or `.com`, ~$10–15/yr, at cost; no DNS setup needed).
-2. **Connect it to the bucket** — R2 → `coco-media` → Settings → Custom Domains →
-   Connect Domain → e.g. `media.cococlimbing.app`; wait for **Active**.
-   **Leave the r2.dev URL enabled** (all existing links use it).
-3. **OTA from `main` first:** the R2 orphan cleanup (`utils/cloudSync.ts:728`, and `:330`)
-   only recognises the `r2.dev` prefix — files on a new domain would be treated as unused and
-   **deleted**. Teach it both prefixes. Then wait a few days for phones to update.
-4. **Switch new uploads:** change `R2_PUBLIC_BASE_URL` in `worker/wrangler.toml` and
-   `utils/cloudSync.ts:9`, redeploy the worker (`npx wrangler deploy` in `worker/`; you're logged in).
-5. Optional: SQL to rewrite old `r2.dev` links in sessions/climbs/profiles, then disable r2.dev.
+### 5. Own domain for media — done
+Media is served from `https://media.cococlimbing.com` since 2026-11-24 (`utils/cloudSync.ts`,
+`worker/wrangler.toml`); old `r2.dev` links on phones are rewritten once, and the orphan
+cleanup reads keys by path, so it works for either domain.
 
 ### 6. Test on a real phone, then ship
 - Commit, then an EAS build of 1.1.7 to **TestFlight** — check sound, camera recording

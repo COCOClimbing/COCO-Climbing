@@ -41,7 +41,9 @@ export function uploadExt(type: 'photo' | 'video'): string {
 
 // ─── Upload ──────────────────────────────────────────────────────────────────
 
-const WORKER_URL = 'https://coco-media.jacksonwalti.workers.dev';
+// Our own domain, with HTTP/3 off: iOS uploads over HTTP/3 (workers.dev
+// offers it) sent only the headers and failed after 15s.
+const WORKER_URL = 'https://upload.cococlimbing.com';
 
 // True if the file exists, isn't empty, and decodes as an image. The
 // compressor raises a native exception (not a JS error, so try/catch can't

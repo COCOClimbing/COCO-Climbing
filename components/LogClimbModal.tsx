@@ -22,7 +22,8 @@ import {
   saveLastOutcome, getLastOutcome,
   saveLastEnvironment, getLastEnvironment,
 } from '../utils/storage';
-import { PICKER_OPTIONS, dropLongVideos, assetType, uploadExt, compressAndUpload } from '../utils/mediaUpload';
+import { dropLongVideos, assetType, uploadExt, compressAndUpload } from '../utils/mediaUpload';
+import { videosLeftInSession, pickerOptionsFor, sourceMenuMessage, keepVideosWithinLimit } from '../utils/videoLimit';
 import MediaThumb from './MediaThumb';
 import { supabase } from '../utils/supabase';
 import { useAuth } from '../utils/AuthContext';
@@ -31,6 +32,7 @@ import GradePicker, { GradeSystem } from './GradePicker';
 import FriendPicker from './FriendPicker';
 import LocationPicker from './LocationPicker';
 import VideoPlaceholder, { isVideoUri } from './VideoPlaceholder';
+import { removeMediaPrompt } from '../utils/media';
 
 interface Props {
   visible: boolean;
@@ -349,9 +351,10 @@ export default function LogClimbModal({ visible, onClose, onSaved, existingClimb
   async function pickPhoto() {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (status !== 'granted') { Alert.alert('Permission needed', 'Please allow access to your photo library in Settings.'); return; }
-    const result = await ImagePicker.launchImageLibraryAsync({ ...PICKER_OPTIONS, allowsMultipleSelection: true });
+    const videosLeft = await climbVideosLeft();
+    const result = await ImagePicker.launchImageLibraryAsync({ ...pickerOptionsFor(videosLeft), allowsMultipleSelection: true });
     if (!result.canceled && result.assets.length > 0) {
-      const assets = dropLongVideos(result.assets);
+      const assets = keepVideosWithinLimit(dropLongVideos(result.assets), videosLeft);
       setMediaItems(prev => [...prev, ...assets.map(a => ({ uri: a.uri, type: assetType(a) }))]);
     }
   }
@@ -359,14 +362,20 @@ export default function LogClimbModal({ visible, onClose, onSaved, existingClimb
   async function takePhoto() {
     const { status } = await ImagePicker.requestCameraPermissionsAsync();
     if (status !== 'granted') { Alert.alert('Permission needed', 'Please allow camera access in Settings.'); return; }
-    const result = await ImagePicker.launchCameraAsync(PICKER_OPTIONS);
+    const result = await ImagePicker.launchCameraAsync(pickerOptionsFor(await climbVideosLeft()));
     if (!result.canceled && result.assets[0]) {
       setMediaItems(prev => [...prev, { uri: result.assets[0].uri, type: assetType(result.assets[0]) }]);
     }
   }
 
-  function showMediaOptions() {
-    Alert.alert('Add Photo or Video', 'Choose a source', [
+  // Videos count toward the session's limit: the session's own, other climbs
+  // in it, and the ones on this form (this climb's saved media is on the form)
+  function climbVideosLeft() {
+    return videosLeftInSession(defaultSessionId || existingClimb?.sessionId, mediaItems, { skipClimbId: existingClimb?.id });
+  }
+
+  async function showMediaOptions() {
+    Alert.alert('Add Photo or Video', sourceMenuMessage(await climbVideosLeft()), [
       { text: 'Camera',        onPress: () => takePhoto() },
       { text: 'Photo Library', onPress: () => pickPhoto() },
       { text: 'Cancel', style: 'cancel' },
@@ -1086,7 +1095,7 @@ export default function LogClimbModal({ visible, onClose, onSaved, existingClimb
                 {mediaItems.map((item, index) => (
                   <TouchableOpacity
                     key={index}
-                    onLongPress={() => Alert.alert('Remove Photo', 'Remove this photo?', [
+                    onLongPress={() => Alert.alert(...removeMediaPrompt(item.type), [
                       { text: 'Cancel', style: 'cancel' },
                       { text: 'Remove', style: 'destructive', onPress: () => setMediaItems(prev => prev.filter((_, i) => i !== index)) },
                     ])}

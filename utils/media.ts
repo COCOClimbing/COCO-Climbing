@@ -7,6 +7,12 @@ export function isVideoUri(uri: string): boolean {
   return /\.(mp4|mov|m4v)(\?|#|$)/i.test(uri);
 }
 
+// Title and message for the long-press "Remove" prompt, worded for photo or video
+export function removeMediaPrompt(type: 'photo' | 'video', suffix = ''): [string, string] {
+  const noun = type === 'video' ? 'video' : 'photo';
+  return [`Remove ${noun === 'video' ? 'Video' : 'Photo'}`, `Remove this ${noun}${suffix}?`];
+}
+
 // ─── "Autoplay videos" setting (per device, on by default) ───────────────────
 
 const AUTOPLAY_KEY = 'pref_autoplay_videos';

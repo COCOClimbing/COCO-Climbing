@@ -7,24 +7,13 @@ import { FONTS } from '../utils/theme';
 import { useAutoplayVideos } from '../utils/media';
 
 // A video in a feed / session photo strip. Plays muted and looping once it's
-// mostly on screen (if "Autoplay videos" is on), pauses when scrolled away or
-// the app is backgrounded, and only the most visible one on screen plays.
-// Tapping opens the full-screen viewer with sound.
+// mostly on screen (if "Autoplay videos" is on) and pauses when scrolled away or
+// the app is backgrounded. Every video that's on screen previews at once, so a
+// post with several clips shows them all moving. Tapping opens the full-screen
+// viewer with sound.
 
 const VISIBLE_TO_PLAY = 0.6;   // fraction of the tile that must be on screen
 const CHECK_MS = 300;
-
-// Every mounted FeedVideo reports how much of it is visible; only the most
-// visible one plays, so two clips never play at once.
-let nextId = 1;
-const visibility = new Map<number, number>();
-function isMostVisible(id: number): boolean {
-  const mine = visibility.get(id) ?? 0;
-  for (const [other, v] of visibility) {
-    if (other !== id && (v > mine || (v === mine && other < id))) return false;
-  }
-  return true;
-}
 
 function formatDuration(sec: number): string {
   if (!sec || !isFinite(sec)) return '';
@@ -41,7 +30,6 @@ export default function FeedVideo({ uri, height, onPress, viewRef, suspended = f
   suspended?: boolean;
 }) {
   const autoplay = useAutoplayVideos();
-  const idRef = useRef(nextId++);
   const boxRef = useRef<View | null>(null);
   // Portrait 9:16 until the real size is known
   const [width, setWidth] = useState(Math.round(height * 9 / 16));
@@ -71,7 +59,6 @@ export default function FeedVideo({ uri, height, onPress, viewRef, suspended = f
   // Visibility: measure on a short interval (cheap with a handful of videos,
   // and works inside any scroll view without wiring up scroll events)
   useEffect(() => {
-    const id = idRef.current;
     let appActive = AppState.currentState === 'active';
     const sub = AppState.addEventListener('change', s => { appActive = s === 'active'; });
 
@@ -86,8 +73,7 @@ export default function FeedVideo({ uri, height, onPress, viewRef, suspended = f
           const visH = Math.max(0, Math.min(y + h, win.height) - Math.max(y, 0));
           frac = (visW * visH) / (w * h);
         }
-        visibility.set(id, frac);
-        const shouldPlay = autoplay && !suspended && frac >= VISIBLE_TO_PLAY && isMostVisible(id);
+        const shouldPlay = autoplay && !suspended && frac >= VISIBLE_TO_PLAY;
         if (playingRef.current !== shouldPlay) {
           playingRef.current = shouldPlay;
           try { shouldPlay ? player.play() : player.pause(); } catch {}
@@ -100,7 +86,6 @@ export default function FeedVideo({ uri, height, onPress, viewRef, suspended = f
     return () => {
       clearInterval(timer);
       sub.remove();
-      visibility.delete(id);
     };
   }, [autoplay, suspended, player]);
 

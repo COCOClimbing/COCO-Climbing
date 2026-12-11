@@ -36,12 +36,14 @@ import { useNav } from '../utils/NavigationContext';
 import { syncSessionToCloud, deleteR2MediaUrls } from '../utils/cloudSync';
 import { TabSwipeGuard } from '../utils/useTabSwipe';
 import MediaThumb from '../components/MediaThumb';
-import { compressAndUpload, PICKER_OPTIONS, dropLongVideos, assetType, localExt, uploadExt } from '../utils/mediaUpload';
+import { compressAndUpload, dropLongVideos, assetType, localExt, uploadExt } from '../utils/mediaUpload';
+import { videosLeftInSession, pickerOptionsFor, sourceMenuMessage, keepVideosWithinLimit } from '../utils/videoLimit';
 import { DaySession, sessionStats, mergeClimbs, sessionTimeOfDay, formatSessionLabel, TRAINING_KIND_LABEL, trainingKind } from '../utils/sessionHelpers';
 import SessionCard, { prefetchSessionCards } from '../components/SessionCard';
 import { SessionStatsBlock } from '../components/SessionBreakdown';
 import PhotoViewer, { usePhotoOrigins, PhotoClipContext } from '../components/PhotoViewer';
 import VideoPlaceholder, { isVideoUri } from '../components/VideoPlaceholder';
+import { removeMediaPrompt } from '../utils/media';
 
 // Defined at module scope so it never remounts when SessionsScreen re-renders.
 // Owns the keyboardDidShow listener so scroll fires reliably after keyboard animation.
@@ -532,7 +534,8 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
   }
 
   async function handlePickActiveSessionMedia(sessionId: string, currentMediaItems: { uri: string; type: 'photo' | 'video' }[], setMediaItems: (items: { uri: string; type: 'photo' | 'video' }[]) => void, notes: string, friends: { id: string; name: string }[], location: string) {
-    Alert.alert('Add Photo or Video', 'Choose source', [
+    const videosLeft = await videosLeftInSession(sessionId, currentMediaItems, { skipSessionMedia: true });
+    Alert.alert('Add Photo or Video', sourceMenuMessage(videosLeft), [
       { text: 'Camera',        onPress: () => launchActiveSessionMedia('camera', sessionId, currentMediaItems, setMediaItems, notes, friends, location) },
       { text: 'Photo Library', onPress: () => launchActiveSessionMedia('library', sessionId, currentMediaItems, setMediaItems, notes, friends, location) },
       { text: 'Cancel', style: 'cancel' },
@@ -547,11 +550,13 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
       const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (status !== 'granted') { Alert.alert('Permission needed', 'Please allow photo library access in Settings.'); return; }
     }
+    const videosLeft = await videosLeftInSession(sessionId, currentMediaItems, { skipSessionMedia: true });
+    const options = pickerOptionsFor(videosLeft);
     const result = source === 'camera'
-      ? await ImagePicker.launchCameraAsync(PICKER_OPTIONS)
-      : await ImagePicker.launchImageLibraryAsync({ ...PICKER_OPTIONS, allowsMultipleSelection: true });
+      ? await ImagePicker.launchCameraAsync(options)
+      : await ImagePicker.launchImageLibraryAsync({ ...options, allowsMultipleSelection: true });
     if (result.canceled || !result.assets?.length) return;
-    const assets = dropLongVideos(result.assets);
+    const assets = keepVideosWithinLimit(dropLongVideos(result.assets), videosLeft);
     if (!assets.length) return;
     if (!user) return;
 
@@ -628,7 +633,7 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
   }
 
   function handleRemoveActiveSessionMediaItem(index: number, sessionId: string, currentMediaItems: { uri: string; type: 'photo' | 'video' }[], setMediaItems: (items: { uri: string; type: 'photo' | 'video' }[]) => void, notes: string, friends: { id: string; name: string }[], location: string) {
-    Alert.alert('Remove Photo', 'Remove this photo?', [
+    Alert.alert(...removeMediaPrompt(currentMediaItems[index]?.type ?? 'photo'), [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Remove', style: 'destructive', onPress: () => {
@@ -651,7 +656,8 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
   }
 
   async function handlePickSessionMedia() {
-    Alert.alert('Add Photo or Video', 'Choose source', [
+    const videosLeft = await videosLeftInSession(selectedDayRef.current?.sessionId, sessionMediaItems, { skipSessionMedia: true });
+    Alert.alert('Add Photo or Video', sourceMenuMessage(videosLeft), [
       { text: 'Camera',        onPress: () => launchSessionMedia('camera') },
       { text: 'Photo Library', onPress: () => launchSessionMedia('library') },
       { text: 'Cancel', style: 'cancel' },
@@ -666,11 +672,13 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
       const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (status !== 'granted') { Alert.alert('Permission needed', 'Please allow photo library access in Settings.'); return; }
     }
+    const videosLeft = await videosLeftInSession(selectedDayRef.current?.sessionId, sessionMediaItems, { skipSessionMedia: true });
+    const options = pickerOptionsFor(videosLeft);
     const result = source === 'camera'
-      ? await ImagePicker.launchCameraAsync(PICKER_OPTIONS)
-      : await ImagePicker.launchImageLibraryAsync({ ...PICKER_OPTIONS, allowsMultipleSelection: true });
+      ? await ImagePicker.launchCameraAsync(options)
+      : await ImagePicker.launchImageLibraryAsync({ ...options, allowsMultipleSelection: true });
     if (result.canceled || !result.assets?.length) return;
-    const assets = dropLongVideos(result.assets);
+    const assets = keepVideosWithinLimit(dropLongVideos(result.assets), videosLeft);
     if (!assets.length) return;
 
     if (!user || !selectedDayRef.current) return;
@@ -768,7 +776,7 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
   }
 
   function handleRemoveSessionMediaItem(index: number) {
-    Alert.alert('Remove Photo', 'Remove this photo?', [
+    Alert.alert(...removeMediaPrompt(sessionMediaItems[index]?.type ?? 'photo'), [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Remove', style: 'destructive', onPress: () => {
@@ -785,7 +793,7 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
   }
 
   function handleRemoveClimbMediaItem(climbId: string, uri: string) {
-    Alert.alert('Remove Photo', 'Remove this photo from the climb?', [
+    Alert.alert(...removeMediaPrompt(isVideoUri(uri) ? 'video' : 'photo', ' from the climb'), [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Remove', style: 'destructive', onPress: async () => {

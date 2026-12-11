@@ -2,6 +2,12 @@ name = "coco-media"
 main = "src/index.ts"
 compatibility_date = "2024-09-23"
 
+# Uploads go through our own domain so HTTP/3 can be turned off for them (iOS
+# uploads over HTTP/3 to workers.dev stalled). workers.dev stays on for app
+# versions before 1.1.7.
+workers_dev = true
+routes = [{ pattern = "upload.cococlimbing.com", custom_domain = true }]
+
 [[r2_buckets]]
 binding = "BUCKET"
 bucket_name = "coco-media"

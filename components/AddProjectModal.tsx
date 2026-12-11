@@ -1,7 +1,7 @@
 import React, { useState, useRef } from 'react';
 import {
   View, Text, StyleSheet, Modal, TextInput,
-  TouchableOpacity, KeyboardAvoidingView, Platform, ScrollView, Alert, ActivityIndicator, Keyboard, Image
+  TouchableOpacity, KeyboardAvoidingView, Platform, ScrollView, Alert, ActivityIndicator, Keyboard
 } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import PressGrow from './PressGrow';
@@ -13,6 +13,9 @@ import { FONTS, SPACING, CLIMB_TYPES, CLIMB_STYLES, HOLD_COLORS, ENVIRONMENTS, C
 import { generateId, saveNamedProject, NamedProject, getAllClimbs, saveClimb, projectEnvironment } from '../utils/storage';
 import { Pill, Divider, HoldColorDot } from './UI';
 import GradePicker from './GradePicker';
+import MediaThumb from './MediaThumb';
+import { removeMediaPrompt } from '../utils/media';
+import { PICKER_OPTIONS, dropLongVideos, assetType } from '../utils/mediaUpload';
 
 interface Props {
   visible: boolean;
@@ -109,29 +112,28 @@ export default function AddProjectModal({ visible, onClose, onSaved, existingPro
     setGrade('V3'); setLocation(''); setSelectedStyles([]); setHoldColor(undefined); setEnvironment('indoor'); setNotes(''); setMediaItems([]);
   }
 
-  // Photos: same picker as Log/Edit Climb
+  // Photos and videos: same picker as Log/Edit Climb (60s video cap)
   async function pickPhoto() {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (status !== 'granted') { Alert.alert('Permission needed', 'Please allow access to your photo library in Settings.'); return; }
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images, quality: 0.85, allowsMultipleSelection: true,
-    });
+    const result = await ImagePicker.launchImageLibraryAsync({ ...PICKER_OPTIONS, allowsMultipleSelection: true });
     if (!result.canceled && result.assets.length > 0) {
-      setMediaItems(prev => [...prev, ...result.assets.map(a => ({ uri: a.uri, type: 'photo' as const }))]);
+      const assets = dropLongVideos(result.assets);
+      setMediaItems(prev => [...prev, ...assets.map(a => ({ uri: a.uri, type: assetType(a) }))]);
     }
   }
   async function takePhoto() {
     const { status } = await ImagePicker.requestCameraPermissionsAsync();
     if (status !== 'granted') { Alert.alert('Permission needed', 'Please allow camera access in Settings.'); return; }
-    const result = await ImagePicker.launchCameraAsync({ mediaTypes: ImagePicker.MediaTypeOptions.Images, quality: 0.85 });
+    const result = await ImagePicker.launchCameraAsync(PICKER_OPTIONS);
     if (!result.canceled && result.assets[0]) {
-      setMediaItems(prev => [...prev, { uri: result.assets[0].uri, type: 'photo' as const }]);
+      setMediaItems(prev => [...prev, { uri: result.assets[0].uri, type: assetType(result.assets[0]) }]);
     }
   }
   function showMediaOptions() {
     Keyboard.dismiss();
-    Alert.alert('Add Photo', 'Choose a source', [
-      { text: 'Take Photo', onPress: () => takePhoto() },
+    Alert.alert('Add Photo or Video', 'Choose a source', [
+      { text: 'Camera', onPress: () => takePhoto() },
       { text: 'Photo Library', onPress: () => pickPhoto() },
       { text: 'Cancel', style: 'cancel' },
     ]);
@@ -328,7 +330,7 @@ export default function AddProjectModal({ visible, onClose, onSaved, existingPro
                 {mediaItems.map((item, index) => (
                   <TouchableOpacity
                     key={item.uri + index}
-                    onLongPress={() => Alert.alert('Remove Photo', 'Remove this photo?', [
+                    onLongPress={() => Alert.alert(...removeMediaPrompt(item.type), [
                       { text: 'Cancel', style: 'cancel' },
                       { text: 'Remove', style: 'destructive', onPress: () => setMediaItems(prev => prev.filter((_, i) => i !== index)) },
                     ])}
@@ -336,7 +338,7 @@ export default function AddProjectModal({ visible, onClose, onSaved, existingPro
                     delayLongPress={400}
                     style={{ marginRight: SPACING.sm }}
                   >
-                    <Image source={{ uri: item.uri }} style={ss.mediaThumbnail} resizeMode="cover" />
+                    <MediaThumb uri={item.uri} type={item.type} style={ss.mediaThumbnail} />
                   </TouchableOpacity>
                 ))}
                 <TouchableOpacity
@@ -352,7 +354,7 @@ export default function AddProjectModal({ visible, onClose, onSaved, existingPro
                 style={[ss.mediaBtn, { borderColor: colors.border, backgroundColor: colors.bgCard }]}
                 onPress={showMediaOptions}
               >
-                <Text style={[ss.mediaBtnText, { color: colors.textSecondary, fontFamily: FONTS.family.regular }]}>+ Add Photo</Text>
+                <Text style={[ss.mediaBtnText, { color: colors.textSecondary, fontFamily: FONTS.family.regular }]}>+ Add Photo or Video</Text>
               </TouchableOpacity>
             )}
 

@@ -29,6 +29,9 @@ struct CocoSessionLiveActivity: Widget {
   var body: some WidgetConfiguration {
     ActivityConfiguration(for: CocoSessionAttributes.self) { context in
       LockScreenView(context: context)
+        // Snap to each update instead of iOS's default crossfade
+        .contentTransition(.identity)
+        .transaction { $0.animation = nil }
         .activityBackgroundTint(Color.black.opacity(0.85))
         .activitySystemActionForegroundColor(.white)
     } dynamicIsland: { context in
@@ -64,10 +67,13 @@ struct CocoSessionLiveActivity: Widget {
 struct SessionTimer: View {
   let startedAt: Date
   var body: some View {
-    Text(startedAt, style: .timer)
+    // A counting-up h:mm:ss clock. Never truncated: siblings give way instead.
+    Text(timerInterval: startedAt...Date.distantFuture, countsDown: false)
       .monospacedDigit()
+      .lineLimit(1)
       .multilineTextAlignment(.trailing)
-      .frame(maxWidth: 76, alignment: .trailing)
+      .frame(width: 64, alignment: .trailing)
+      .layoutPriority(2)
   }
 }
 
@@ -109,7 +115,6 @@ struct SlimHeader: View {
       UndoButton(state: state, height: 20)
       SessionTimer(startedAt: context.attributes.startedAt)
         .font(.footnote.weight(.bold))
-        .frame(maxWidth: 52, alignment: .trailing)
     }
     .frame(height: 20)
   }

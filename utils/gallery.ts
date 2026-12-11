@@ -16,6 +16,12 @@ function photosOf(uris: string[] | null | undefined, types: (string | null)[] | 
   return [];
 }
 
+// Photos and videos alike, for places that can play video (a project's page)
+function mediaOf(uris: string[] | null | undefined, legacyUri?: string | null): string[] {
+  if (uris && uris.length > 0) return uris;
+  return legacyUri ? [legacyUri] : [];
+}
+
 function dedupe(uris: string[]): string[] {
   return [...new Set(uris)];
 }
@@ -46,9 +52,10 @@ async function viewablePhotos(uris: string[]): Promise<string[]> {
   return candidates.filter((_, i) => exists[i]);
 }
 
-// A project's photos: the ones added to the project itself, then, newest climb
-// first, those from every climb logged on it and the session it was logged in
-// (photos added when ending a session are saved on the session, not a climb).
+// A project's photos and videos: the ones added to the project itself, then,
+// newest climb first, those from every climb logged on it and the session it
+// was logged in (media added when ending a session is saved on the session,
+// not a climb). Videos are told apart by URL (isVideoUri) where they're shown.
 // They're read from the climbs and sessions rather than copied onto the
 // project, so adding, removing or uploading one there always shows here too.
 export function projectPhotoUris(
@@ -56,15 +63,15 @@ export function projectPhotoUris(
 ): string[] {
   const sessionById = new Map(sessions.map(s => [s.id, s]));
   return dedupe([
-    ...photosOf(project.mediaUris, project.mediaTypes),
+    ...mediaOf(project.mediaUris),
     ...climbs
       .filter(c => c.projectId === project.id)
       .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
       .flatMap(c => {
         const s = sessionById.get(c.sessionId);
         return [
-          ...photosOf(c.mediaUris, c.mediaTypes, c.mediaUri, c.mediaType),
-          ...(s ? photosOf(s.mediaUris, s.mediaTypes, s.mediaUri, s.mediaType) : []),
+          ...mediaOf(c.mediaUris, c.mediaUri),
+          ...(s ? mediaOf(s.mediaUris, s.mediaUri) : []),
         ];
       }),
   ]);
