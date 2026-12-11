@@ -22,13 +22,15 @@ export default function SessionGradeChart({ day }: { day: DaySession }) {
   return (
     <View>
       {graphs.map((g, i) => (
-        <GraphBlock key={g.discipline} graph={g} minutes={i === 0 ? minutes : null} />
+        <GraphBlock key={g.discipline} graph={g} minutes={i === 0 ? minutes : null} showTitle={graphs.length > 1} />
       ))}
     </View>
   );
 }
 
-function GraphBlock({ graph, minutes }: { graph: SessionGraph; minutes: number | null }) {
+// The title only tells graphs apart, so a single-style session goes without it
+// (the stats above already say the type).
+function GraphBlock({ graph, minutes, showTitle }: { graph: SessionGraph; minutes: number | null; showTitle: boolean }) {
   const { colors } = useTheme();
   const [width, setWidth] = useState(0);
 
@@ -41,9 +43,9 @@ function GraphBlock({ graph, minutes }: { graph: SessionGraph; minutes: number |
   return (
     <View style={[styles.block, { borderTopColor: colors.border }]}>
       <View style={styles.header}>
-        <Text style={[styles.title, { color: colors.textPrimary }]} numberOfLines={1}>{graph.label}</Text>
+        {showTitle && <Text style={[styles.title, { color: colors.textPrimary }]} numberOfLines={1}>{graph.label}</Text>}
         {stats.map(st => (
-          <View key={st.label} style={styles.stat}>
+          <View key={st.label} style={[styles.stat, !showTitle && styles.statSpread]}>
             <Text style={[styles.num, { color: colors.textPrimary }]}>{st.value}</Text>
             <Text style={[styles.lbl, { color: colors.textSecondary }]}>{st.label}</Text>
           </View>
@@ -137,6 +139,7 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: SPACING.xs },
   title: { flex: 1, fontSize: 16, fontFamily: FONTS.family.semibold, paddingTop: 2 },
   stat: { minWidth: 52, alignItems: 'center', marginLeft: SPACING.sm },
+  statSpread: { flex: 1, marginLeft: 0 },
   num: { fontSize: 18, fontFamily: FONTS.family.bold, letterSpacing: -0.3 },
   lbl: { fontSize: 12, fontFamily: FONTS.family.regular },
   footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: SPACING.sm },
