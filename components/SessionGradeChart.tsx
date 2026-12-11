@@ -4,7 +4,7 @@ import Svg, { Path, Polyline, Circle, Text as SvgText, Line } from 'react-native
 import { useTheme } from '../utils/ThemeContext';
 import { FONTS, SPACING } from '../utils/theme';
 import { DaySession } from '../utils/sessionHelpers';
-import { SessionGraph, sessionGraphs, sessionMinutes } from '../utils/sessionGraph';
+import { SessionGraph, sessionGraphs } from '../utils/sessionGraph';
 
 const CHART_H = 132;
 const PAD_X = 16;       // keeps the first/last dots off the edges
@@ -17,33 +17,29 @@ const PAD_BOTTOM = 20;  // the lowest dot sits above the baseline, with room for
 // Renders nothing when no climb has a grade it can place.
 export default function SessionGradeChart({ day }: { day: DaySession }) {
   const graphs = useMemo(() => sessionGraphs(day.climbs), [day.climbs]);
-  const minutes = sessionMinutes(day.startedAt, day.endedAt, day.lastClimbAt, day.climbs);
   if (graphs.length === 0) return null;
   return (
     <View>
-      {graphs.map((g, i) => (
-        <GraphBlock key={g.discipline} graph={g} minutes={i === 0 ? minutes : null} showTitle={graphs.length > 1} />
-      ))}
+      {graphs.map(g => <GraphBlock key={g.discipline} graph={g} showTitle={graphs.length > 1} />)}
     </View>
   );
 }
 
-// A single-style session's type, climb count and hardest are already in the
-// stats above, so its graph only adds the session length. Mixed sessions get
-// a title and their own Total/Max per graph.
-function GraphBlock({ graph, minutes, showTitle }: { graph: SessionGraph; minutes: number | null; showTitle: boolean }) {
+// A single-style session's type, climb count, hardest and length are already
+// in the stats above, so its graph has no header. Mixed sessions get a title
+// and their own Total/Max per graph.
+function GraphBlock({ graph, showTitle }: { graph: SessionGraph; showTitle: boolean }) {
   const { colors } = useTheme();
   const [width, setWidth] = useState(0);
 
   const stats = [
-    ...(minutes != null ? [{ label: 'Min', value: String(minutes) }] : []),
     { label: 'Total', value: String(graph.total) },
     { label: 'Max', value: graph.hardest?.grade ?? '—' },
   ];
 
   return (
     <View style={[styles.block, { borderTopColor: colors.border }]}>
-      {showTitle ? (
+      {showTitle && (
         <View style={styles.header}>
           <Text style={[styles.title, { color: colors.textPrimary }]} numberOfLines={1}>{graph.label}</Text>
           {stats.map(st => (
@@ -53,19 +49,7 @@ function GraphBlock({ graph, minutes, showTitle }: { graph: SessionGraph; minute
             </View>
           ))}
         </View>
-      ) : minutes != null ? (
-        // Laid out like the Sends / Flashes / Attempts / Send rate row above
-        // (four equal columns split by 1px dividers) so it sits under Sends.
-        <View style={[styles.header, styles.quarters]}>
-          <View style={styles.quarter}>
-            <Text style={[styles.num, { color: colors.textPrimary }]}>{minutes}</Text>
-            <Text style={[styles.lbl, { color: colors.textSecondary }]}>Min</Text>
-          </View>
-          {[0, 1, 2].map(i => (
-            <React.Fragment key={i}><View style={styles.dividerGap} /><View style={styles.quarter} /></React.Fragment>
-          ))}
-        </View>
-      ) : null}
+      )}
       <View style={{ height: CHART_H }} onLayout={e => setWidth(e.nativeEvent.layout.width)}>
         {width > 0 && <Plot graph={graph} width={width} colors={colors} />}
       </View>
@@ -154,9 +138,6 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: SPACING.xs },
   title: { flex: 1, fontSize: 16, fontFamily: FONTS.family.semibold, paddingTop: 2 },
   stat: { minWidth: 52, alignItems: 'center', marginLeft: SPACING.sm },
-  quarters: { flexDirection: 'row' },
-  quarter: { flex: 1, alignItems: 'center' },
-  dividerGap: { width: 1 },
   num: { fontSize: 18, fontFamily: FONTS.family.bold, letterSpacing: -0.3 },
   lbl: { fontSize: 12, fontFamily: FONTS.family.regular },
   footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: SPACING.sm },
