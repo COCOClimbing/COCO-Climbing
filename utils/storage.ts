@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Climb, Session } from './theme';
 import { vGradeToNum, ydsGradeToNum } from './gradeUtils';
+import { healMediaPaths } from './localMedia';
 
 const KEYS = {
   CLIMBS: 'coco_climbs',
@@ -250,7 +251,8 @@ export async function getValidActiveSessionId(): Promise<string | null> {
 export async function getAllClimbs(): Promise<Climb[]> {
   try {
     const raw = await AsyncStorage.getItem(KEYS.CLIMBS);
-    return raw ? JSON.parse(raw) : [];
+    // Local media paths follow the app's Documents folder if iOS moved it
+    return raw ? healMediaPaths(JSON.parse(raw)) : [];
   } catch {
     return [];
   }
@@ -325,7 +327,7 @@ export async function getClimbsBySession(sessionId: string): Promise<Climb[]> {
 export async function getAllSessions(): Promise<Session[]> {
   try {
     const raw = await AsyncStorage.getItem(KEYS.SESSIONS);
-    return raw ? JSON.parse(raw) : [];
+    return raw ? healMediaPaths(JSON.parse(raw)) : [];
   } catch {
     return [];
   }
