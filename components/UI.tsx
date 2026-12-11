@@ -81,7 +81,8 @@ export function GradeBadge({ grade, outcome, colorOverride }: { grade: string; o
 
   return (
     <View style={[styles.gradeBadge, { backgroundColor: color + '20', borderColor: color }]}>
-      <Text style={[styles.gradeText, { color }]}>{grade}</Text>
+      {/* Custom grades can be long (24 chars): one line, shrink then truncate */}
+      <Text style={[styles.gradeText, { color }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{grade}</Text>
     </View>
   );
 }
@@ -232,6 +233,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: SPACING.md,
     paddingVertical: 4,
     alignSelf: 'flex-start',
+    flexShrink: 1,
   },
   gradeText: { fontSize: FONTS.sizes.lg, fontFamily: FONTS.family.heavy, letterSpacing: -0.5 },
 

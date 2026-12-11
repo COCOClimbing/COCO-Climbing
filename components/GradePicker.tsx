@@ -6,7 +6,7 @@ import { FONTS, SPACING, V_GRADES, YDS_GRADES, FRENCH_GRADES, BRITISH_GRADES, FO
 
 export type GradeSystem = 'v-scale' | 'yds' | 'french' | 'british' | 'font' | 'custom';
 
-export const CUSTOM_GRADE_MAX_LENGTH = 12;
+export const CUSTOM_GRADE_MAX_LENGTH = 24;
 
 interface Props {
   gradeSystem: GradeSystem;
