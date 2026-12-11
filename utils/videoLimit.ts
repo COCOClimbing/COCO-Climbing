@@ -2,7 +2,6 @@ import { Alert } from 'react-native';
 import type * as ImagePicker from 'expo-image-picker';
 import { getAllClimbs, getAllSessions } from './storage';
 import { isVideoUri } from './media';
-import { PICKER_OPTIONS } from './mediaUpload';
 
 // A session holds at most this many videos for now, counting the session's
 // own media and every climb logged in it (they show together on the session
@@ -59,11 +58,6 @@ export async function videosLeftInSession(
   return Math.max(0, MAX_SESSION_VIDEOS - saved - countItems(onScreen));
 }
 
-// Once the session is full the picker offers photos only
-export function pickerOptionsFor(videosLeft: number) {
-  return videosLeft > 0 ? PICKER_OPTIONS : { ...PICKER_OPTIONS, mediaTypes: ['images'] as ImagePicker.MediaType[] };
-}
-
 // Subtitle for the "Add Photo or Video" source menu
 export function sourceMenuMessage(videosLeft: number): string {
   return videosLeft > 0
@@ -71,7 +65,9 @@ export function sourceMenuMessage(videosLeft: number): string {
     : `This session has ${MAX_SESSION_VIDEOS} videos, the most for now. You can still add photos.`;
 }
 
-// Keeps every photo and only as many videos as the session has room for
+// Keeps every photo and only as many videos as the session has room for.
+// Pickers always offer videos; extra ones are dropped here with an alert, so
+// people learn about the limit instead of finding videos greyed out.
 export function keepVideosWithinLimit<T extends ImagePicker.ImagePickerAsset>(assets: T[], videosLeft: number): T[] {
   let left = videosLeft;
   const kept = assets.filter(a => a.type !== 'video' || left-- > 0);

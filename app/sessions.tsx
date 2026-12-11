@@ -36,8 +36,8 @@ import { useNav } from '../utils/NavigationContext';
 import { syncSessionToCloud, deleteR2MediaUrls } from '../utils/cloudSync';
 import { TabSwipeGuard } from '../utils/useTabSwipe';
 import MediaThumb from '../components/MediaThumb';
-import { compressAndUpload, dropLongVideos, assetType, localExt, uploadExt } from '../utils/mediaUpload';
-import { videosLeftInSession, pickerOptionsFor, sourceMenuMessage, keepVideosWithinLimit } from '../utils/videoLimit';
+import { compressAndUpload, dropLongVideos, assetType, localExt, uploadExt, PICKER_OPTIONS } from '../utils/mediaUpload';
+import { videosLeftInSession, sourceMenuMessage, keepVideosWithinLimit } from '../utils/videoLimit';
 import { DaySession, sessionStats, mergeClimbs, sessionTimeOfDay, formatSessionLabel, TRAINING_KIND_LABEL, trainingKind } from '../utils/sessionHelpers';
 import SessionCard, { prefetchSessionCards } from '../components/SessionCard';
 import { SessionStatsBlock } from '../components/SessionBreakdown';
@@ -551,7 +551,7 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
       if (status !== 'granted') { Alert.alert('Permission needed', 'Please allow photo library access in Settings.'); return; }
     }
     const videosLeft = await videosLeftInSession(sessionId, currentMediaItems, { skipSessionMedia: true });
-    const options = pickerOptionsFor(videosLeft);
+    const options = PICKER_OPTIONS;
     const result = source === 'camera'
       ? await ImagePicker.launchCameraAsync(options)
       : await ImagePicker.launchImageLibraryAsync({ ...options, allowsMultipleSelection: true });
@@ -673,7 +673,7 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
       if (status !== 'granted') { Alert.alert('Permission needed', 'Please allow photo library access in Settings.'); return; }
     }
     const videosLeft = await videosLeftInSession(selectedDayRef.current?.sessionId, sessionMediaItems, { skipSessionMedia: true });
-    const options = pickerOptionsFor(videosLeft);
+    const options = PICKER_OPTIONS;
     const result = source === 'camera'
       ? await ImagePicker.launchCameraAsync(options)
       : await ImagePicker.launchImageLibraryAsync({ ...options, allowsMultipleSelection: true });

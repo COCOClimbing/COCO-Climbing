@@ -1,10 +1,9 @@
 jest.mock('react-native', () => ({ Alert: { alert: jest.fn() } }));
 jest.mock('../storage', () => ({}));
 jest.mock('../media', () => ({ isVideoUri: (u: string) => /\.(mp4|mov|m4v)$/i.test(u) }));
-jest.mock('../mediaUpload', () => ({ PICKER_OPTIONS: { mediaTypes: ['images', 'videos'] } }));
 
 import { Alert } from 'react-native';
-import { videoCount, savedSessionVideos, keepVideosWithinLimit, pickerOptionsFor } from '../videoLimit';
+import { videoCount, savedSessionVideos, keepVideosWithinLimit } from '../videoLimit';
 
 describe('videoCount', () => {
   it('counts by type, falling back to the URL, and handles the legacy single field', () => {
@@ -44,16 +43,15 @@ describe('keepVideosWithinLimit', () => {
     expect(Alert.alert).toHaveBeenCalledTimes(1);
   });
 
+  it('drops every video, with the alert, once the session is full', () => {
+    (Alert.alert as jest.Mock).mockClear();
+    expect(keepVideosWithinLimit([v('a'), p('b')], 0).map(a => a.uri)).toEqual(['b']);
+    expect(Alert.alert).toHaveBeenCalledWith('Up to 3 videos per session', expect.stringContaining('already has 3 videos'));
+  });
+
   it('stays quiet when everything fits', () => {
     (Alert.alert as jest.Mock).mockClear();
     expect(keepVideosWithinLimit([v('a'), p('b')], 3)).toHaveLength(2);
     expect(Alert.alert).not.toHaveBeenCalled();
-  });
-});
-
-describe('pickerOptionsFor', () => {
-  it('offers photos only once the session is full', () => {
-    expect(pickerOptionsFor(0).mediaTypes).toEqual(['images']);
-    expect(pickerOptionsFor(1).mediaTypes).toEqual(['images', 'videos']);
   });
 });

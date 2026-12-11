@@ -22,8 +22,8 @@ import {
   saveLastOutcome, getLastOutcome,
   saveLastEnvironment, getLastEnvironment,
 } from '../utils/storage';
-import { dropLongVideos, assetType, uploadExt, compressAndUpload } from '../utils/mediaUpload';
-import { videosLeftInSession, pickerOptionsFor, sourceMenuMessage, keepVideosWithinLimit } from '../utils/videoLimit';
+import { dropLongVideos, assetType, uploadExt, compressAndUpload, PICKER_OPTIONS } from '../utils/mediaUpload';
+import { videosLeftInSession, sourceMenuMessage, keepVideosWithinLimit } from '../utils/videoLimit';
 import MediaThumb from './MediaThumb';
 import { supabase } from '../utils/supabase';
 import { useAuth } from '../utils/AuthContext';
@@ -352,7 +352,7 @@ export default function LogClimbModal({ visible, onClose, onSaved, existingClimb
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (status !== 'granted') { Alert.alert('Permission needed', 'Please allow access to your photo library in Settings.'); return; }
     const videosLeft = await climbVideosLeft();
-    const result = await ImagePicker.launchImageLibraryAsync({ ...pickerOptionsFor(videosLeft), allowsMultipleSelection: true });
+    const result = await ImagePicker.launchImageLibraryAsync({ ...PICKER_OPTIONS, allowsMultipleSelection: true });
     if (!result.canceled && result.assets.length > 0) {
       const assets = keepVideosWithinLimit(dropLongVideos(result.assets), videosLeft);
       setMediaItems(prev => [...prev, ...assets.map(a => ({ uri: a.uri, type: assetType(a) }))]);
@@ -362,10 +362,11 @@ export default function LogClimbModal({ visible, onClose, onSaved, existingClimb
   async function takePhoto() {
     const { status } = await ImagePicker.requestCameraPermissionsAsync();
     if (status !== 'granted') { Alert.alert('Permission needed', 'Please allow camera access in Settings.'); return; }
-    const result = await ImagePicker.launchCameraAsync(pickerOptionsFor(await climbVideosLeft()));
-    if (!result.canceled && result.assets[0]) {
-      setMediaItems(prev => [...prev, { uri: result.assets[0].uri, type: assetType(result.assets[0]) }]);
-    }
+    const videosLeft = await climbVideosLeft();
+    const result = await ImagePicker.launchCameraAsync(PICKER_OPTIONS);
+    if (result.canceled || !result.assets[0]) return;
+    const [asset] = keepVideosWithinLimit(result.assets.slice(0, 1), videosLeft);
+    if (asset) setMediaItems(prev => [...prev, { uri: asset.uri, type: assetType(asset) }]);
   }
 
   // Videos count toward the session's limit: the session's own, other climbs
