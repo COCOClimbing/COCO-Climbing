@@ -30,6 +30,7 @@ import { BadgeId, Trophy } from '../utils/achievements';
 import VideoPlaceholder, { isVideoUri } from './VideoPlaceholder';
 import BoldIcon from './BoldIcon';
 import { sessionTypeSummary, stackTypeLabel } from './share/shareStats';
+import SessionGradeChart from './SessionGradeChart';
 
 const PHOTO_HEIGHT = 220;
 
@@ -415,6 +416,9 @@ export default function ActivityCard({
           ))}
         </ScrollView></TabSwipeGuard>
       )}
+
+      {/* No photos or videos: the session's grade graph takes their place */}
+      {!entry.sessionPhotos?.length && entry.climbs?.length ? <SessionGradeChart climbs={entry.climbs} /> : null}
 
       {/* Climbs — collapsed by default, fetched on demand */}
       <TouchableOpacity

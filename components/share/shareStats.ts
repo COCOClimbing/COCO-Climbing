@@ -5,7 +5,8 @@ import type { ShareData } from '../ShareModal';
 
 // Just the climb fields the cards read. Your own sessions pass full Climbs;
 // feed entries (friends' and your own posts) pass this slimmer shape.
-export type ShareClimb = Pick<Climb, 'type' | 'outcome' | 'grade' | 'gradeSystem' | 'attempts'>;
+// date (when it was logged) puts climbs in order on a post's grade graph.
+export type ShareClimb = Pick<Climb, 'type' | 'outcome' | 'grade' | 'gradeSystem' | 'attempts'> & { date?: string };
 
 // Everything a share card can show, worked out once from either a full climb
 // list (your own sessions) or the summary counts a friend's feed entry carries.

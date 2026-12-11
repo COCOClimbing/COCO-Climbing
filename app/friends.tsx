@@ -28,6 +28,7 @@ import {
 import { PhotoGroup, useGroupedPhoto, preloadPhotos } from '../components/PhotoGroup';
 import ShareModal from '../components/ShareModal';
 import SessionBreakdown from '../components/SessionBreakdown';
+import SessionGradeChart from '../components/SessionGradeChart';
 import { useTheme } from '../utils/ThemeContext';
 import { useTabBarSpace } from '../components/BottomTabBar';
 import { useHeaderScroll, useHideHeader } from '../utils/HeaderScroll';
@@ -2693,6 +2694,9 @@ export default function FriendsScreen() {
                     </PhotoGroup>
                   </ScrollView></TabSwipeGuard>
                 )}
+
+                {/* No photos or videos: the session's grade graph takes their place */}
+                {!entry.sessionPhotos?.length && entry.climbs?.length ? <SessionGradeChart climbs={entry.climbs} /> : null}
 
                 {/* ── View climbs button ── */}
                 <TouchableOpacity

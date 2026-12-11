@@ -3,6 +3,7 @@ import {
   View, Text, StyleSheet, TouchableOpacity, ScrollView, Image, TextInput, Keyboard, Modal, Dimensions, Alert, Animated,
 } from 'react-native';
 import { PhotoGroup, useGroupedPhoto, preloadPhotos } from './PhotoGroup';
+import SessionGradeChart from './SessionGradeChart';
 import { StreakBanner } from './StreakBadge';
 import { AchievementsStat } from './AchievementIcons';
 import { BadgeId, Trophy } from '../utils/achievements';
@@ -443,6 +444,9 @@ export default function SessionCard({
           </PhotoGroup>
         </ScrollView></TabSwipeGuard>
       )}
+
+      {/* No photos or videos: the session's grade graph takes their place */}
+      {!condensed && !hasMedia && <SessionGradeChart climbs={day.climbs} />}
 
       {/* View climbs — opens the session, like the feed's button */}
       {!condensed && (
