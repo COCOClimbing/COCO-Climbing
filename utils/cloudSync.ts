@@ -3,6 +3,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import { supabase } from './supabase';
 import { getAllClimbs, getAllSessions, getAllNamedProjects, bulkSaveClimbs, bulkSaveSessions, bulkSaveNamedProjects, NamedProject, triggerClimbsRefresh, triggerFeedRefresh, getDeletedClimbIds, getDeletedSessionIds, getPendingDeletes, removePendingDelete } from './storage';
 import { listMediaKeys, deleteMedia, compressAndUpload, uploadExt } from './mediaUpload';
+import { healMediaPaths } from './localMedia';
 
 const SUPABASE_STORAGE_HOST = 'oexaqytotrxqbxmzqabu.supabase.co/storage';
 const R2_MIGRATION_FLAG = 'coco_r2_migration_v3';
@@ -657,6 +658,23 @@ export function rowToClimb(row: any): Climb {
   };
 }
 
+// Saves local media paths rebased onto the current Documents folder (see
+// utils/localMedia), so the rest of the app and later raw reads see them too.
+// Reads already heal them; this makes it stick.
+async function saveHealedMediaPaths(): Promise<void> {
+  try {
+    const [[, climbsRaw], [, sessionsRaw]] = await AsyncStorage.multiGet(['coco_climbs', 'coco_sessions']);
+    const writes: [string, string][] = [];
+    for (const [key, raw] of [['coco_climbs', climbsRaw], ['coco_sessions', sessionsRaw]] as const) {
+      if (!raw) continue;
+      const items = JSON.parse(raw);
+      const healed = healMediaPaths(items);
+      if (healed.some((h: unknown, i: number) => h !== items[i])) writes.push([key, JSON.stringify(healed)]);
+    }
+    if (writes.length) await AsyncStorage.multiSet(writes);
+  } catch { /* reads still heal; try again next run */ }
+}
+
 // ─── Re-upload media that failed to upload originally ────────────────────────
 // Launch sync and pull-to-refresh both call this; a long video upload meant a
 // second run could start before the first finished. Callers share the run
@@ -673,6 +691,7 @@ export function reuploadMissingMedia(userId: string): Promise<void> {
 async function runReuploadMissingMedia(userId: string): Promise<void> {
   const { data: { session } } = await supabase.auth.getSession();
   if (!session) return;
+  await saveHealedMediaPaths();
 
   const climbs = await getAllClimbs();
   const patches = new Map<string, MediaPatch>();
