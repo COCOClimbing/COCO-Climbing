@@ -28,8 +28,9 @@ export default function SessionGradeChart({ day }: { day: DaySession }) {
   );
 }
 
-// The title only tells graphs apart, so a single-style session goes without it
-// (the stats above already say the type).
+// A single-style session's type, climb count and hardest are already in the
+// stats above, so its graph only adds the session length. Mixed sessions get
+// a title and their own Total/Max per graph.
 function GraphBlock({ graph, minutes, showTitle }: { graph: SessionGraph; minutes: number | null; showTitle: boolean }) {
   const { colors } = useTheme();
   const [width, setWidth] = useState(0);
@@ -42,15 +43,21 @@ function GraphBlock({ graph, minutes, showTitle }: { graph: SessionGraph; minute
 
   return (
     <View style={[styles.block, { borderTopColor: colors.border }]}>
-      <View style={styles.header}>
-        {showTitle && <Text style={[styles.title, { color: colors.textPrimary }]} numberOfLines={1}>{graph.label}</Text>}
-        {stats.map(st => (
-          <View key={st.label} style={[styles.stat, !showTitle && styles.statSpread]}>
-            <Text style={[styles.num, { color: colors.textPrimary }]}>{st.value}</Text>
-            <Text style={[styles.lbl, { color: colors.textSecondary }]}>{st.label}</Text>
-          </View>
-        ))}
-      </View>
+      {showTitle ? (
+        <View style={styles.header}>
+          <Text style={[styles.title, { color: colors.textPrimary }]} numberOfLines={1}>{graph.label}</Text>
+          {stats.map(st => (
+            <View key={st.label} style={styles.stat}>
+              <Text style={[styles.num, { color: colors.textPrimary }]}>{st.value}</Text>
+              <Text style={[styles.lbl, { color: colors.textSecondary }]}>{st.label}</Text>
+            </View>
+          ))}
+        </View>
+      ) : minutes != null ? (
+        <Text style={[styles.title, styles.header, { color: colors.textPrimary }]}>
+          {minutes} <Text style={[styles.minLbl, { color: colors.textSecondary }]}>min</Text>
+        </Text>
+      ) : null}
       <View style={{ height: CHART_H }} onLayout={e => setWidth(e.nativeEvent.layout.width)}>
         {width > 0 && <Plot graph={graph} width={width} colors={colors} />}
       </View>
@@ -139,7 +146,7 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: SPACING.xs },
   title: { flex: 1, fontSize: 16, fontFamily: FONTS.family.semibold, paddingTop: 2 },
   stat: { minWidth: 52, alignItems: 'center', marginLeft: SPACING.sm },
-  statSpread: { flex: 1, marginLeft: 0 },
+  minLbl: { fontSize: 14, fontFamily: FONTS.family.regular },
   num: { fontSize: 18, fontFamily: FONTS.family.bold, letterSpacing: -0.3 },
   lbl: { fontSize: 12, fontFamily: FONTS.family.regular },
   footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: SPACING.sm },
