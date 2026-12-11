@@ -28,6 +28,7 @@ import {
 import { PhotoGroup, useGroupedPhoto, preloadPhotos } from '../components/PhotoGroup';
 import ShareModal from '../components/ShareModal';
 import SessionBreakdown from '../components/SessionBreakdown';
+import SessionGradeChart from '../components/SessionGradeChart';
 import { useTheme } from '../utils/ThemeContext';
 import { useTabBarSpace } from '../components/BottomTabBar';
 import { useHeaderScroll, useHideHeader } from '../utils/HeaderScroll';
@@ -2579,6 +2580,7 @@ export default function FriendsScreen() {
         <ScrollView ref={sessionDetailScrollRef} contentContainerStyle={[styles.detailContent, { paddingTop: detailTopInset, paddingBottom: tabBarSpace }]}>
           {renderPostTop(entry, true)}
           <SessionBreakdown climbs={climbs} />
+          <SessionGradeChart climbs={climbs} background={colors.bg} />
           {entry.sessionId && feedAch[entry.sessionId] ? (
             <SessionAwards badges={feedAch[entry.sessionId].badges} trophies={feedAch[entry.sessionId].trophies} colors={colors} style={{ marginTop: SPACING.md }} />
           ) : null}

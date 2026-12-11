@@ -3,8 +3,9 @@ import { View, Text, StyleSheet } from 'react-native';
 import Svg, { Path, Polyline, Circle, Text as SvgText, Line } from 'react-native-svg';
 import { useTheme } from '../utils/ThemeContext';
 import { FONTS, SPACING } from '../utils/theme';
-import { DaySession } from '../utils/sessionHelpers';
 import { SessionGraph, sessionGraphs } from '../utils/sessionGraph';
+
+type GraphClimbs = Parameters<typeof sessionGraphs>[0];
 
 const CHART_H = 132;
 const PAD_X = 16;       // keeps the first/last dots off the edges
@@ -14,13 +15,16 @@ const PAD_BOTTOM = 20;  // the lowest dot sits above the baseline, with room for
 // A session's climbs in order, each at its grade: filled dots are sends,
 // open circles attempts, with the area under the line shaded. One graph per
 // discipline (boulder vs rope) since their grades don't share a ladder.
-// Renders nothing when no climb has a grade it can place.
-export default function SessionGradeChart({ day }: { day: DaySession }) {
-  const graphs = useMemo(() => sessionGraphs(day.climbs), [day.climbs]);
+// Renders nothing when no climb has a grade it can place. Shown in an opened
+// session, from the Sessions tab or the Activity feed. background is what it
+// sits on (the card by default; the feed's session screen is the page), so
+// open circles are hollow against it.
+export default function SessionGradeChart({ climbs, background }: { climbs: GraphClimbs; background?: string }) {
+  const graphs = useMemo(() => sessionGraphs(climbs), [climbs]);
   if (graphs.length === 0) return null;
   return (
     <View>
-      {graphs.map(g => <GraphBlock key={g.discipline} graph={g} showTitle={graphs.length > 1} />)}
+      {graphs.map(g => <GraphBlock key={g.discipline} graph={g} showTitle={graphs.length > 1} background={background} />)}
     </View>
   );
 }
@@ -28,7 +32,7 @@ export default function SessionGradeChart({ day }: { day: DaySession }) {
 // A single-style session's type, climb count, hardest and length are already
 // in the stats above, so its graph has no header. Mixed sessions get a title
 // and their own Total/Max per graph.
-function GraphBlock({ graph, showTitle }: { graph: SessionGraph; showTitle: boolean }) {
+function GraphBlock({ graph, showTitle, background }: { graph: SessionGraph; showTitle: boolean; background?: string }) {
   const { colors } = useTheme();
   const [width, setWidth] = useState(0);
 
@@ -51,7 +55,7 @@ function GraphBlock({ graph, showTitle }: { graph: SessionGraph; showTitle: bool
         </View>
       )}
       <View style={{ height: CHART_H }} onLayout={e => setWidth(e.nativeEvent.layout.width)}>
-        {width > 0 && <Plot graph={graph} width={width} colors={colors} />}
+        {width > 0 && <Plot graph={graph} width={width} colors={colors} background={background ?? colors.bgCard} />}
       </View>
       <View style={styles.footer}>
         <View style={styles.legend}>
@@ -70,7 +74,7 @@ function GraphBlock({ graph, showTitle }: { graph: SessionGraph; showTitle: bool
   );
 }
 
-function Plot({ graph, width, colors }: { graph: SessionGraph; width: number; colors: any }) {
+function Plot({ graph, width, colors, background }: { graph: SessionGraph; width: number; colors: any; background: string }) {
   const { points } = graph;
   const n = points.length;
   const scores = points.map(p => p.score);
@@ -114,7 +118,7 @@ function Plot({ graph, width, colors }: { graph: SessionGraph; width: number; co
       {xy.map((q, i) => (
         <Circle
           key={i} cx={q.x} cy={q.y} r={r}
-          fill={q.p.sent ? colors.accent : colors.bgCard}
+          fill={q.p.sent ? colors.accent : background}
           stroke={colors.accent} strokeWidth={1.5}
         />
       ))}

@@ -1087,7 +1087,7 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
 
 
             <SessionStatsBlock day={activeSession} />
-            <SessionGradeChart day={activeSession} />
+            <SessionGradeChart climbs={activeSession.climbs} />
           </View>
 
           {/* Preset placeholders: tap to log, swipe to skip */}
@@ -1363,7 +1363,7 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
 
 
             <SessionStatsBlock day={day} />
-            <SessionGradeChart day={day} />
+            <SessionGradeChart climbs={day.climbs} />
           </View>
 
           <SessionAwards badges={badgesBySession[day.sessionId]} trophies={trophiesBySession[day.sessionId]} colors={colors} style={{ marginBottom: SPACING.md }} />
