@@ -54,9 +54,17 @@ function GraphBlock({ graph, minutes, showTitle }: { graph: SessionGraph; minute
           ))}
         </View>
       ) : minutes != null ? (
-        <Text style={[styles.title, styles.header, { color: colors.textPrimary }]}>
-          {minutes} <Text style={[styles.minLbl, { color: colors.textSecondary }]}>min</Text>
-        </Text>
+        // Laid out like the Sends / Flashes / Attempts / Send rate row above
+        // (four equal columns split by 1px dividers) so it sits under Sends.
+        <View style={[styles.header, styles.quarters]}>
+          <View style={styles.quarter}>
+            <Text style={[styles.num, { color: colors.textPrimary }]}>{minutes}</Text>
+            <Text style={[styles.lbl, { color: colors.textSecondary }]}>Min</Text>
+          </View>
+          {[0, 1, 2].map(i => (
+            <React.Fragment key={i}><View style={styles.dividerGap} /><View style={styles.quarter} /></React.Fragment>
+          ))}
+        </View>
       ) : null}
       <View style={{ height: CHART_H }} onLayout={e => setWidth(e.nativeEvent.layout.width)}>
         {width > 0 && <Plot graph={graph} width={width} colors={colors} />}
@@ -146,7 +154,9 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: SPACING.xs },
   title: { flex: 1, fontSize: 16, fontFamily: FONTS.family.semibold, paddingTop: 2 },
   stat: { minWidth: 52, alignItems: 'center', marginLeft: SPACING.sm },
-  minLbl: { fontSize: 14, fontFamily: FONTS.family.regular },
+  quarters: { flexDirection: 'row' },
+  quarter: { flex: 1, alignItems: 'center' },
+  dividerGap: { width: 1 },
   num: { fontSize: 18, fontFamily: FONTS.family.bold, letterSpacing: -0.3 },
   lbl: { fontSize: 12, fontFamily: FONTS.family.regular },
   footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: SPACING.sm },
