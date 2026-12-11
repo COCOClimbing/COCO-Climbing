@@ -418,7 +418,7 @@ export default function ActivityCard({
       )}
 
       {/* No photos or videos: the session's grade graph takes their place */}
-      {!entry.sessionPhotos?.length && entry.climbs?.length ? <SessionGradeChart climbs={entry.climbs} mainOnly /> : null}
+      {!entry.sessionPhotos?.length && entry.climbs?.length ? <SessionGradeChart climbs={entry.climbs} mainOnly background={colors.bg} /> : null}
 
       {/* Climbs — collapsed by default, fetched on demand */}
       <TouchableOpacity

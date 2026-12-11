@@ -19,13 +19,15 @@ const PAD_BOTTOM = 20;  // the lowest dot sits above the baseline, with room for
 // session, and on feed/session posts that have no photos or videos. Posts pass
 // mainOnly so a mixed session shows just its main graph (the discipline with
 // the most climbs) instead of a stack; it keeps its title so it's clear which.
-export default function SessionGradeChart({ climbs, mainOnly }: { climbs: GraphClimbs; mainOnly?: boolean }) {
+// background is what the chart sits on (the card by default; posts sit on the
+// page), so open circles are hollow against it.
+export default function SessionGradeChart({ climbs, mainOnly, background }: { climbs: GraphClimbs; mainOnly?: boolean; background?: string }) {
   const graphs = useMemo(() => sessionGraphs(climbs), [climbs]);
   if (graphs.length === 0) return null;
   const shown = mainOnly ? graphs.slice(0, 1) : graphs;
   return (
     <View>
-      {shown.map(g => <GraphBlock key={g.discipline} graph={g} showTitle={graphs.length > 1} />)}
+      {shown.map(g => <GraphBlock key={g.discipline} graph={g} showTitle={graphs.length > 1} background={background} />)}
     </View>
   );
 }
@@ -33,7 +35,7 @@ export default function SessionGradeChart({ climbs, mainOnly }: { climbs: GraphC
 // A single-style session's type, climb count, hardest and length are already
 // in the stats above, so its graph has no header. Mixed sessions get a title
 // and their own Total/Max per graph.
-function GraphBlock({ graph, showTitle }: { graph: SessionGraph; showTitle: boolean }) {
+function GraphBlock({ graph, showTitle, background }: { graph: SessionGraph; showTitle: boolean; background?: string }) {
   const { colors } = useTheme();
   const [width, setWidth] = useState(0);
 
@@ -56,7 +58,7 @@ function GraphBlock({ graph, showTitle }: { graph: SessionGraph; showTitle: bool
         </View>
       )}
       <View style={{ height: CHART_H }} onLayout={e => setWidth(e.nativeEvent.layout.width)}>
-        {width > 0 && <Plot graph={graph} width={width} colors={colors} />}
+        {width > 0 && <Plot graph={graph} width={width} colors={colors} background={background ?? colors.bgCard} />}
       </View>
       <View style={styles.footer}>
         <View style={styles.legend}>
@@ -75,7 +77,7 @@ function GraphBlock({ graph, showTitle }: { graph: SessionGraph; showTitle: bool
   );
 }
 
-function Plot({ graph, width, colors }: { graph: SessionGraph; width: number; colors: any }) {
+function Plot({ graph, width, colors, background }: { graph: SessionGraph; width: number; colors: any; background: string }) {
   const { points } = graph;
   const n = points.length;
   const scores = points.map(p => p.score);
@@ -119,7 +121,7 @@ function Plot({ graph, width, colors }: { graph: SessionGraph; width: number; co
       {xy.map((q, i) => (
         <Circle
           key={i} cx={q.x} cy={q.y} r={r}
-          fill={q.p.sent ? colors.accent : colors.bgCard}
+          fill={q.p.sent ? colors.accent : background}
           stroke={colors.accent} strokeWidth={1.5}
         />
       ))}
