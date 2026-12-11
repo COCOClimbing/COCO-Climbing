@@ -31,6 +31,7 @@ export const LIVE_ACTIVITY_CONFIG: LiveActivityConfig = {
   newAfterSend: true,
   changeResetsToNew: true,
   showColors: true,
+  showTimer: false,
   labels: {
     flash: 'Flash',
     send: 'Send',

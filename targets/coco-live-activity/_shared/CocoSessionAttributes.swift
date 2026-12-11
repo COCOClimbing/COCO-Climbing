@@ -38,6 +38,7 @@ struct CocoWidgetConfig: Codable, Hashable {
   var newAfterSend: Bool = true       // switch back to New climb after a Send/Flash
   var changeResetsToNew: Bool = true  // changing grade/color switches to New climb
   var showColors: Bool = true         // hold-color dots (indoor sessions only either way)
+  var showTimer: Bool? = nil          // session clock on the lock-screen card; nil = hidden
   var labels: [String: String] = [:]  // see CocoWidgetConfig.label keys
 
   func label(_ key: String, _ fallback: String) -> String {

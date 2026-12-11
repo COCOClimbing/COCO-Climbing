@@ -15,6 +15,9 @@ private let sendGreen = Color(red: 0x4C / 255, green: 0xAF / 255, blue: 0x72 / 2
 private let flashYellow = Color(red: 0xF5 / 255, green: 0xC8 / 255, blue: 0x42 / 255)
 private let attemptBlue = Color(red: 0x4A / 255, green: 0x90 / 255, blue: 0xD9 / 255)
 private let chip = Color.white.opacity(0.12)
+// Same corners as the app's buttons and chips (10 pt; 8 pt for ones nested inside)
+private let buttonShape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+private let innerShape = RoundedRectangle(cornerRadius: 8, style: .continuous)
 
 private func color(hex: String) -> Color {
   var s = hex
@@ -113,8 +116,11 @@ struct SlimHeader: View {
         .truncationMode(.tail)
       Spacer(minLength: 0)
       UndoButton(state: state, height: 20)
-      SessionTimer(startedAt: context.attributes.startedAt)
-        .font(.footnote.weight(.bold))
+      // Off unless the app's config turns it on (OTA)
+      if state.cfg.showTimer == true {
+        SessionTimer(startedAt: context.attributes.startedAt)
+          .font(.footnote.weight(.bold))
+      }
     }
     .frame(height: 20)
   }
@@ -130,7 +136,7 @@ struct UndoButton: View {
           .font(.caption.weight(.bold))
           .padding(.horizontal, 10)
           .frame(height: height)
-          .background(Color.white.opacity(0.2), in: Capsule())
+          .background(Color.white.opacity(0.2), in: innerShape)
       }
       .buttonStyle(.plain)
     }
@@ -143,14 +149,17 @@ struct LockScreenView: View {
     ZStack {
       TapCatcher()
       // iOS caps the lock-screen card at 160 pt and clips anything taller:
-      // 6 + 20 header + 3 + 44 grade + 3 + 30 colors + 3 + 44 outcomes + 6 = 159
+      // 3 + 20 header + 3 + 44 grade + 3 + 30 colors + 3 + 44 outcomes + 7 = 157.
+      // Less on top: the header text sits ~3.5 pt inside its row, so this
+      // looks even with the bottom.
       VStack(spacing: 3) {
         SlimHeader(context: context)
         Controls(context: context, large: true)
       }
       .foregroundStyle(.white)
       .padding(.horizontal, 14)
-      .padding(.vertical, 6)
+      .padding(.top, 3)
+      .padding(.bottom, 7)
     }
   }
 }
@@ -222,7 +231,7 @@ struct GradeStepper: View {
       .buttonStyle(.plain)
       .disabled(state.gradeIndex >= state.grades.count - 1)
     }
-    .background(chip, in: Capsule())
+    .background(chip, in: buttonShape)
   }
 }
 
@@ -233,30 +242,62 @@ struct SameOrNewToggle: View {
   var body: some View {
     let hasCurrent = state.current != nil
     let same = state.sameClimb == true && hasCurrent
+    let newLabel = state.cfg.label("newClimb", "New climb")
+    let sameLabel = state.cfg.label("sameClimb", "Same climb")
+    if hasCurrent {
+      // One toggle drawing both halves: iOS flips it the moment it's tapped,
+      // so the highlight moves at once. The selected half is covered by a
+      // do-nothing button, so tapping it doesn't flip the toggle.
+      Toggle(isOn: same, intent: CocoSetSameClimbIntent(same: !same)) { EmptyView() }
+        .toggleStyle(SameOrNewStyle(newLabel: newLabel, sameLabel: sameLabel, large: large, dimSame: false))
+        .overlay {
+          HStack(spacing: 0) {
+            if same { Color.clear.frame(maxWidth: .infinity) }
+            Button(intent: CocoIgnoreTapIntent()) {
+              Color.white.opacity(0.001).frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .buttonStyle(.plain)
+            if !same { Color.clear.frame(maxWidth: .infinity) }
+          }
+        }
+    } else {
+      // Nothing to repeat yet: "Same climb" is greyed out and nothing flips
+      Button(intent: CocoIgnoreTapIntent()) {
+        SameOrNewStyle(newLabel: newLabel, sameLabel: sameLabel, large: large, dimSame: true).body(on: false)
+      }
+      .buttonStyle(.plain)
+    }
+  }
+}
+
+struct SameOrNewStyle: ToggleStyle {
+  let newLabel: String
+  let sameLabel: String
+  let large: Bool
+  let dimSame: Bool
+
+  func makeBody(configuration: Configuration) -> some View {
+    body(on: configuration.isOn)
+  }
+
+  func body(on same: Bool) -> some View {
     HStack(spacing: 2) {
-      Button(intent: CocoSetSameClimbIntent(same: false)) {
-        segment(state.cfg.label("newClimb", "New climb"), selected: !same)
-      }
-      .buttonStyle(.plain)
-      Button(intent: CocoSetSameClimbIntent(same: true)) {
-        segment(state.cfg.label("sameClimb", "Same climb"), selected: same)
-      }
-      .buttonStyle(.plain)
-      .disabled(!hasCurrent)
-      .opacity(hasCurrent ? 1 : 0.4)
+      segment(newLabel, selected: !same)
+      segment(sameLabel, selected: same).opacity(dimSame ? 0.4 : 1)
     }
     .padding(2)
-    .background(chip, in: Capsule())
+    .background(chip, in: buttonShape)
   }
 
   private func segment(_ text: String, selected: Bool) -> some View {
     Text(text)
       .font(large ? .subheadline.weight(.bold) : .caption.weight(.bold))
       .lineLimit(1)
-      .minimumScaleFactor(0.8)
+      .minimumScaleFactor(0.7)
+      .padding(.horizontal, 6)
       .foregroundStyle(selected ? Color.black : Color.white)
       .frame(maxWidth: .infinity, minHeight: large ? 40 : 24)
-      .background(selected ? Color.white : Color.clear, in: Capsule())
+      .background(selected ? Color.white : Color.clear, in: innerShape)
   }
 }
 
@@ -275,20 +316,31 @@ struct ColorStrip: View {
       : (attrs.colorIds.indices.contains(state.colorIndex) ? attrs.colorIds[state.colorIndex] : nil)
     HStack(spacing: 0) {
       ForEach(attrs.colorIds.indices, id: \.self) { i in
-        let selected = attrs.colorIds[i] == selectedId
-        Button(intent: CocoSetHoldColorIntent(index: i)) {
-          Circle()
-            .fill(color(hex: attrs.colorHexes[i]))
-            .overlay(Circle().strokeBorder(Color.white.opacity(0.35), lineWidth: 1))
-            .frame(width: selected ? picked : dot, height: selected ? picked : dot)
-            .padding(selected ? 3 : 2)
-            .overlay(Circle().strokeBorder(selected ? Color.white : Color.clear, lineWidth: 2))
-            .frame(maxWidth: .infinity, minHeight: row, maxHeight: row)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
+        // A toggle, not a button: iOS flips a toggle the moment it's tapped,
+        // so the ring shows at once instead of after the ~1s round trip
+        // through the app (the old ring clears when the update lands).
+        Toggle(isOn: attrs.colorIds[i] == selectedId, intent: CocoSetHoldColorIntent(index: i)) { EmptyView() }
+          .toggleStyle(HoldDotStyle(fill: color(hex: attrs.colorHexes[i]), dot: dot, picked: picked, row: row))
       }
     }
+  }
+}
+
+struct HoldDotStyle: ToggleStyle {
+  let fill: Color
+  let dot: CGFloat
+  let picked: CGFloat
+  let row: CGFloat
+  func makeBody(configuration: Configuration) -> some View {
+    let on = configuration.isOn
+    Circle()
+      .fill(fill)
+      .overlay(Circle().strokeBorder(Color.white.opacity(0.35), lineWidth: 1))
+      .frame(width: on ? picked : dot, height: on ? picked : dot)
+      .padding(on ? 3 : 2)
+      .overlay(Circle().strokeBorder(on ? Color.white : Color.clear, lineWidth: 2))
+      .frame(maxWidth: .infinity, minHeight: row, maxHeight: row)
+      .contentShape(Rectangle())
   }
 }
 
@@ -324,7 +376,7 @@ struct OutcomeButton: View {
         .minimumScaleFactor(0.8)
         .foregroundStyle(.black)
         .frame(maxWidth: .infinity, minHeight: large ? 44 : 30, maxHeight: large ? 44 : 30)
-        .background(tint, in: Capsule())
+        .background(tint, in: buttonShape)
     }
     .buttonStyle(.plain)
   }

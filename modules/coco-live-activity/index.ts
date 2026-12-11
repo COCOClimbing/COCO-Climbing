@@ -31,6 +31,7 @@ export interface LiveActivityConfig {
   newAfterSend?: boolean;      // switch back to New climb after a Send/Flash
   changeResetsToNew?: boolean; // changing grade/color switches to New climb
   showColors?: boolean;        // hold-color dots (indoor sessions only either way)
+  showTimer?: boolean;         // session clock on the lock-screen card (off by default)
   labels?: Partial<Record<
     'flash' | 'send' | 'attempt' | 'attemptSame' | 'newClimb' | 'sameClimb' | 'undo' | 'undone' | 'logged' | 'hint',
     string

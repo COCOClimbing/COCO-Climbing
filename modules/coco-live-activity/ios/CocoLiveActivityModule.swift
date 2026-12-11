@@ -22,13 +22,14 @@ struct ConfigParams: Record {
   @Field var newAfterSend: Bool = true
   @Field var changeResetsToNew: Bool = true
   @Field var showColors: Bool = true
+  @Field var showTimer: Bool = false
   @Field var labels: [String: String] = [:]
 
   var widgetConfig: CocoWidgetConfig {
     CocoWidgetConfig(
       undoSeconds: undoSeconds, showFlash: showFlash, showSameClimb: showSameClimb,
       sameAfterAttempt: sameAfterAttempt, newAfterSend: newAfterSend,
-      changeResetsToNew: changeResetsToNew, showColors: showColors, labels: labels
+      changeResetsToNew: changeResetsToNew, showColors: showColors, showTimer: showTimer, labels: labels
     )
   }
 }
