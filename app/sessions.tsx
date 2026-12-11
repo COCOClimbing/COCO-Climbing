@@ -271,7 +271,6 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
         climbs: allClimbs.filter(c => c.sessionId === s.id),
         startedAt: s.startedAt ?? '',
         lastClimbAt: s.lastClimbAt,
-        endedAt: s.endedAt,
         title: s.title,
         notes: s.notes,
         friends: s.friends,

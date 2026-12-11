@@ -45,15 +45,18 @@ describe('sessionGraphs', () => {
 
 describe('sessionMinutes', () => {
   const climbs = [{ date: '2026-04-17T18:10:00.000Z' }, { date: '2026-04-17T19:00:00.000Z' }];
-  it('uses start and end when present', () => {
-    expect(sessionMinutes('2026-04-17T18:00:00.000Z', '2026-04-17T19:15:00.000Z', undefined, climbs)).toBe(75);
+  it('runs from the start to the last climb', () => {
+    expect(sessionMinutes('2026-04-17T18:00:00.000Z', climbs)).toBe(60);
   });
-  it('falls back to last climb and first climb', () => {
-    expect(sessionMinutes('2026-04-17T00:00:00.000Z', undefined, undefined, climbs)).toBe(50);
-    expect(sessionMinutes('', undefined, '2026-04-17T19:30:00.000Z', climbs)).toBe(80);
+  it('starts at the first climb without a real start time', () => {
+    expect(sessionMinutes('2026-04-17T00:00:00.000Z', climbs)).toBe(50);
+    expect(sessionMinutes('', climbs)).toBe(50);
+  });
+  it('falls back to lastClimbAt when climbs have no times', () => {
+    expect(sessionMinutes('2026-04-17T18:00:00.000Z', [{}], '2026-04-17T19:30:00.000Z')).toBe(90);
   });
   it('is null for single-moment or missing times', () => {
-    expect(sessionMinutes(undefined, undefined, undefined, [{ date: '2026-04-17T18:10:00.000Z' }])).toBeNull();
-    expect(sessionMinutes(undefined, undefined, undefined, [])).toBeNull();
+    expect(sessionMinutes(undefined, [{ date: '2026-04-17T18:10:00.000Z' }])).toBeNull();
+    expect(sessionMinutes(undefined, [])).toBeNull();
   });
 });

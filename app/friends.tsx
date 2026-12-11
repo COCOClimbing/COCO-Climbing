@@ -1436,7 +1436,7 @@ export default function FriendsScreen() {
         ];
         const climbEnvs = [...new Set(sessionClimbs.map(c => c.environment).filter(Boolean))];
         const environment = climbEnvs.length === 1 ? climbEnvs[0] : s.environment;
-        summaries.push({ friend: selfProfile, sessionDate: normDate(s.date), sessionId: s.id, sessionTime: sessionStartTime(s.startedAt, sessionClimbs), endedAt: s.endedAt ?? undefined, climbCount: sessionClimbs.reduce((sum: number, c: any) => sum + climbCount(c), 0), sends, flashes, hardestGrade, hardestGradeSystem, environment, climbType, climbs: sessionClimbs, training: trainingKind(sessionClimbs), partners, sessionPhotos: sessionPhotos.length > 0 ? sessionPhotos : undefined, notes: s.notes ?? undefined, title: s.title ?? undefined, location: s.location ?? undefined });
+        summaries.push({ friend: selfProfile, sessionDate: normDate(s.date), sessionId: s.id, sessionTime: sessionStartTime(s.startedAt, sessionClimbs), climbCount: sessionClimbs.reduce((sum: number, c: any) => sum + climbCount(c), 0), sends, flashes, hardestGrade, hardestGradeSystem, environment, climbType, climbs: sessionClimbs, training: trainingKind(sessionClimbs), partners, sessionPhotos: sessionPhotos.length > 0 ? sessionPhotos : undefined, notes: s.notes ?? undefined, title: s.title ?? undefined, location: s.location ?? undefined });
       });
 
       const taggedClimbsRaw = taggedClimbsResult.data;
@@ -1505,7 +1505,6 @@ export default function FriendsScreen() {
           friend: profile,
           sessionDate: normDate(s.date),
           sessionTime: sessionStartTime(s.started_at, climbs),
-          endedAt: s.ended_at ?? undefined,
           climbCount: climbs.reduce((sum: number, c: any) => sum + climbCount(c), 0),
           sends,
           flashes,
@@ -1549,9 +1548,6 @@ export default function FriendsScreen() {
           );
           const sessionStartedAtMap = new Map<string, string>(
             friendSessions.filter((s: any) => s.started_at).map((s: any) => [s.id, s.started_at])
-          );
-          const sessionEndedAtMap = new Map<string, string>(
-            friendSessions.filter((s: any) => s.ended_at).map((s: any) => [s.id, s.ended_at])
           );
 
           // friendSessions only contains finished sessions (ended, or idle 1.5h).
@@ -1608,7 +1604,7 @@ export default function FriendsScreen() {
             const sessionNotes = friendSessionId ? (sessionNotesMap.get(friendSessionId) ?? undefined) : undefined;
             const sessionTitle = friendSessionId ? (sessionTitleMap.get(friendSessionId) ?? undefined) : undefined;
             const sessionLocation = friendSessionId ? (sessionLocationMap.get(friendSessionId) ?? undefined) : undefined;
-            summaries.push({ friend: f, sessionDate, sessionTime: firstClimbTime, endedAt: friendSessionId ? sessionEndedAtMap.get(friendSessionId) : undefined, climbCount: sessionClimbs.reduce((sum: number, c: any) => sum + climbCount(c), 0), sends, flashes, hardestGrade, hardestGradeSystem, environment, climbType, climbs: sessionClimbs.map(toShareClimb), training: trainingKind(sessionClimbs), sessionPhotos: sessionPhotos.length > 0 ? sessionPhotos : undefined, sessionId: friendSessionId, partners, notes: sessionNotes, title: sessionTitle, location: sessionLocation });
+            summaries.push({ friend: f, sessionDate, sessionTime: firstClimbTime, climbCount: sessionClimbs.reduce((sum: number, c: any) => sum + climbCount(c), 0), sends, flashes, hardestGrade, hardestGradeSystem, environment, climbType, climbs: sessionClimbs.map(toShareClimb), training: trainingKind(sessionClimbs), sessionPhotos: sessionPhotos.length > 0 ? sessionPhotos : undefined, sessionId: friendSessionId, partners, notes: sessionNotes, title: sessionTitle, location: sessionLocation });
           }
         } catch { continue; }
       }
@@ -2388,7 +2384,7 @@ export default function FriendsScreen() {
   // cards don't show it.
   function renderPostTop(entry: SessionSummary, inDetail: boolean, detailClimbs?: { date?: string | null }[]) {
     const isOutdoor = entry.environment === 'outdoor';
-    const minutes = inDetail && !entry.training ? sessionMinutes(entry.sessionTime, entry.endedAt, undefined, detailClimbs ?? []) : null;
+    const minutes = inDetail && !entry.training ? sessionMinutes(entry.sessionTime, detailClimbs ?? []) : null;
     // Same Type label and per-side Hardest as the share cards ("Boulder + TR",
     // "V4 / 5.11a"), each grade in the viewer's system.
     const typeSummary = entry.climbs ? sessionTypeSummary(entry.climbs) : null;

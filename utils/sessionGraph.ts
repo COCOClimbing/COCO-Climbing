@@ -76,18 +76,18 @@ function realTime(iso?: string | null): string | undefined {
   return iso && !iso.endsWith('T00:00:00.000Z') && !isNaN(Date.parse(iso)) ? iso : undefined;
 }
 
-// Session length in whole minutes: start (or first climb) to end (or last
-// climb). null when it can't be worked out or looks wrong (under a minute,
-// over a day).
+// Session length in whole minutes: from when the session was started (or its
+// first climb) to its last climb. Ending the session later doesn't add time.
+// The last climb comes from the climbs' times, else lastClimbAt. null when it
+// can't be worked out or looks wrong (under a minute, over a day).
 export function sessionMinutes(
   startedAt: string | undefined,
-  endedAt: string | undefined,
-  lastClimbAt: string | undefined,
   climbs: { date?: string | null }[],
+  lastClimbAt?: string,
 ): number | null {
   const dates = climbs.map(c => realTime(c.date)).filter((d): d is string => !!d).sort();
   const start = realTime(startedAt) ?? dates[0];
-  const end = realTime(endedAt) ?? realTime(lastClimbAt) ?? dates[dates.length - 1];
+  const end = dates[dates.length - 1] ?? realTime(lastClimbAt);
   if (!start || !end) return null;
   const mins = Math.round((Date.parse(end) - Date.parse(start)) / 60000);
   return mins >= 1 && mins <= 24 * 60 ? mins : null;

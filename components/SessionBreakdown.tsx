@@ -71,7 +71,7 @@ export function SessionStatsBlock({ day }: { day: DaySession }) {
   // Same rules as the session cards in the list.
   const typeSource = hardest ?? day.climbs.find(c => !isTrainingClimb(c));
   const typeLabel = training ? TRAINING_KIND_LABEL[training] : (CLIMB_TYPES.find(t => t.id === typeSource?.type)?.label ?? '—');
-  const minutes = sessionMinutes(day.startedAt, day.endedAt, day.lastClimbAt, day.climbs);
+  const minutes = sessionMinutes(day.startedAt, day.climbs, day.lastClimbAt);
 
   return (
     <View style={[styles.block, { borderTopColor: colors.border }]}>
