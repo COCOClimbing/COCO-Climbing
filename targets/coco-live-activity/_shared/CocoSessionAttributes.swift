@@ -72,6 +72,9 @@ struct CocoSessionAttributes: ActivityAttributes {
     var undoAvailable: Bool?
     var undoPrevious: CocoLockScreenClimb?
     var undoToken: String?
+    // When Undo stops being offered. Sent as the update's staleDate, so iOS
+    // redraws the card then (isStale) and hides Undo with no app work.
+    var undoUntil: Date?
     // From the app (OTA-tunable); nil = defaults
     var config: CocoWidgetConfig?
   }

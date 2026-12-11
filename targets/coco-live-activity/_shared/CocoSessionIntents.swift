@@ -14,12 +14,45 @@ extension CocoSessionAttributes.ContentState {
   var cfg: CocoWidgetConfig { config ?? CocoWidgetConfig() }
 }
 
+// Drops an Undo whose time is up (the card already hides it once stale)
+@available(iOS 16.2, *)
+func expireUndo(_ state: inout CocoSessionAttributes.ContentState) {
+  if state.undoAvailable == true, (state.undoUntil ?? .distantPast) <= Date() {
+    state.undoAvailable = false
+    state.undoPrevious = nil
+    state.undoToken = nil
+    state.undoUntil = nil
+  }
+}
+
 @available(iOS 17.0, *)
 private func updateActivities(_ change: (inout CocoSessionAttributes.ContentState, CocoSessionAttributes) -> Void) async {
   for activity in Activity<CocoSessionAttributes>.activities {
     var state = activity.content.state
+    expireUndo(&state)
     change(&state, activity.attributes)
-    await activity.update(ActivityContent(state: state, staleDate: nil))
+    // Keep the Undo deadline as the stale date so iOS still hides it on time
+    let stale = state.undoAvailable == true ? state.undoUntil : nil
+    await activity.update(ActivityContent(state: state, staleDate: stale))
+  }
+}
+
+// Hides Undo when its time is up. iOS doesn't reliably redraw the card at the
+// stale date, so send one more update then. The intent itself has already
+// returned (taps run one at a time, so waiting in perform() froze the card);
+// an expiring activity asks iOS to keep the app awake that long.
+@available(iOS 17.0, *)
+private func hideUndoLater(after seconds: TimeInterval) {
+  ProcessInfo.processInfo.performExpiringActivity(withReason: "Hide lock-screen Undo") { expired in
+    guard !expired else { return }
+    let done = DispatchSemaphore(value: 0)
+    Task.detached {
+      try? await Task.sleep(nanoseconds: UInt64((seconds + 0.2) * 1_000_000_000))
+      // expireUndo() inside clears it, unless a newer log has its own Undo up
+      await updateActivities { _, _ in }
+      done.signal()
+    }
+    done.wait()
   }
 }
 
@@ -70,8 +103,13 @@ struct CocoSetHoldColorIntent: LiveActivityIntent {
   @Parameter(title: "Color")
   var index: Int
 
-  init() { index = -1 }
-  init(index: Int) { self.index = index }
+  // The pick shown when the dot was drawn. Unused here; it gives the dot a
+  // new identity after each change so iOS drops stale toggle states.
+  @Parameter(title: "Shown pick")
+  var shownPick: String
+
+  init() { index = -1; shownPick = "" }
+  init(index: Int, shownPick: String) { self.index = index; self.shownPick = shownPick }
 
   func perform() async throws -> some IntentResult {
     await updateActivities { state, attrs in
@@ -123,12 +161,12 @@ struct CocoLogClimbIntent: LiveActivityIntent {
 
     for activity in Activity<CocoSessionAttributes>.activities {
       var state = activity.content.state
+      expireUndo(&state)
       let attrs = activity.attributes
       let previous: CocoLockScreenClimb?
       var climb: CocoLockScreenClimb
 
       let cfg = state.cfg
-      undoSeconds = max(undoSeconds, cfg.undoSeconds)
       if cfg.showSameClimb, state.sameClimb == true, var cur = state.current, outcome != "flash" {
         // Another go on the same climb
         previous = cur
@@ -169,23 +207,20 @@ struct CocoLogClimbIntent: LiveActivityIntent {
         state.sameClimb = true
       }
       state.lastLogged = summary(climb, cfg)
-      state.undoAvailable = cfg.undoSeconds > 0
+      // Undo shows for a few seconds. No waiting here: iOS runs these taps one
+      // at a time, and an 8s sleep froze the card (and was often cut short,
+      // leaving Undo up). The stale date makes iOS redraw without it instead.
+      undoSeconds = max(undoSeconds, min(cfg.undoSeconds, 25))
+      let undoUntil = cfg.undoSeconds > 0 ? Date().addingTimeInterval(TimeInterval(min(cfg.undoSeconds, 25))) : nil
+      state.undoAvailable = undoUntil != nil
       state.undoPrevious = previous
       state.undoToken = token
-      await activity.update(ActivityContent(state: state, staleDate: nil))
+      state.undoUntil = undoUntil
+      await activity.update(ActivityContent(state: state, staleDate: undoUntil))
     }
 
     await notifyApp()
-
-    // Hide Undo again after a few seconds, unless something newer replaced it
-    guard undoSeconds > 0 else { return .result() }
-    try? await Task.sleep(nanoseconds: UInt64(min(undoSeconds, 25)) * 1_000_000_000)
-    await updateActivities { state, _ in
-      guard state.undoToken == token else { return }
-      state.undoAvailable = false
-      state.undoPrevious = nil
-      state.undoToken = nil
-    }
+    if undoSeconds > 0 { hideUndoLater(after: TimeInterval(undoSeconds)) }
     return .result()
   }
 }
@@ -224,6 +259,7 @@ struct CocoUndoLogIntent: LiveActivityIntent {
       state.undoAvailable = false
       state.undoPrevious = nil
       state.undoToken = nil
+      state.undoUntil = nil
     }
     await notifyApp()
     return .result()

@@ -8,6 +8,7 @@
 import { Platform } from 'react-native';
 import { CocoLiveActivity, PendingLockScreenClimb, LiveActivityState, LiveActivityConfig } from '../modules/coco-live-activity';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useEffect, useState } from 'react';
 import {
   CLIMB_TYPES, HOLD_COLORS, V_GRADES, YDS_GRADES, FONT_GRADES, FRENCH_GRADES, BRITISH_GRADES, Climb, Session,
 } from './theme';
@@ -46,8 +47,56 @@ export const LIVE_ACTIVITY_CONFIG: LiveActivityConfig = {
   },
 };
 
+// Master switch while the widget is being tested. Off in release builds (App
+// Store and TestFlight): no lock-screen card and no Settings row. Dev builds
+// keep it on. Set to true and push an OTA to runtime 1.1.7+ to launch it.
+export const LOCK_SCREEN_WIDGET_LAUNCHED = false;
+const widgetOn = LOCK_SCREEN_WIDGET_LAUNCHED || __DEV__;
+
 function available() {
-  return Platform.OS === 'ios' && !!CocoLiveActivity && CocoLiveActivity.isSupported();
+  return widgetOn && Platform.OS === 'ios' && !!CocoLiveActivity && CocoLiveActivity.isSupported();
+}
+
+// ─── "Lock Screen Controls" setting (per device, on by default) ──────────────
+
+const ENABLED_KEY = 'pref_lock_screen_controls';
+let enabled = true;
+let enabledLoaded = false;
+const enabledListeners = new Set<(v: boolean) => void>();
+
+async function loadEnabled(): Promise<boolean> {
+  if (enabledLoaded) return enabled;
+  try {
+    const raw = await AsyncStorage.getItem(ENABLED_KEY);
+    enabled = raw === null ? true : raw === 'true';
+  } catch {}
+  enabledLoaded = true;
+  return enabled;
+}
+
+// Whether this phone can show the widget at all (iOS 17+, Live Activities allowed)
+export function lockScreenControlsSupported(): boolean {
+  return available();
+}
+
+// Turning it off removes the card now; on brings it back for the active session
+export async function setLockScreenControls(value: boolean): Promise<void> {
+  enabled = value;
+  enabledLoaded = true;
+  enabledListeners.forEach(l => l(value));
+  try { await AsyncStorage.setItem(ENABLED_KEY, String(value)); } catch {}
+  await syncLiveActivity();
+}
+
+export function useLockScreenControls(): boolean {
+  const [value, setValue] = useState(enabled);
+  useEffect(() => {
+    let alive = true;
+    loadEnabled().then(v => { if (alive) setValue(v); });
+    enabledListeners.add(setValue);
+    return () => { alive = false; enabledListeners.delete(setValue); };
+  }, []);
+  return value;
 }
 
 function defaultSystem(type: string) {
@@ -98,7 +147,7 @@ async function loadSession(id: string): Promise<{ session: Session; climbs: Clim
 
 // Shows (or refreshes) the activity for the given session.
 export async function startLiveActivity(sessionId: string): Promise<void> {
-  if (!available()) return;
+  if (!available() || !(await loadEnabled())) return;
   try {
     const loaded = await loadSession(sessionId);
     if (!loaded) return;
@@ -120,7 +169,7 @@ export async function startLiveActivity(sessionId: string): Promise<void> {
 // After a climb is saved/deleted in the app: refresh the count (and the grade
 // ladder if the main type changed). Keeps the climber's lock-screen grade/color.
 export async function refreshLiveActivity(sessionId: string): Promise<void> {
-  if (!available()) return;
+  if (!available() || !(await loadEnabled())) return;
   try {
     const loaded = await loadSession(sessionId);
     if (!loaded) return;
@@ -139,7 +188,7 @@ export async function endLiveActivity(): Promise<void> {
 export async function syncLiveActivity(): Promise<void> {
   if (!available()) return;
   const active = getActiveSessionId();
-  if (active) await startLiveActivity(active);
+  if (active && (await loadEnabled())) await startLiveActivity(active);
   else if (CocoLiveActivity!.currentSessionId()) await endLiveActivity();
 }
 

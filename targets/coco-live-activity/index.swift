@@ -44,7 +44,7 @@ struct CocoSessionLiveActivity: Widget {
         }
         DynamicIslandExpandedRegion(.trailing) {
           HStack(spacing: 6) {
-            UndoButton(state: context.state)
+            UndoButton(context: context)
             SessionTimer(startedAt: context.attributes.startedAt)
           }
           .padding(.trailing, 4)
@@ -115,7 +115,7 @@ struct SlimHeader: View {
         .lineLimit(1)
         .truncationMode(.tail)
       Spacer(minLength: 0)
-      UndoButton(state: state, height: 20)
+      UndoButton(context: context, height: 20)
       // Off unless the app's config turns it on (OTA)
       if state.cfg.showTimer == true {
         SessionTimer(startedAt: context.attributes.startedAt)
@@ -127,10 +127,12 @@ struct SlimHeader: View {
 }
 
 struct UndoButton: View {
-  let state: CocoSessionAttributes.ContentState
+  let context: CocoContext
   var height: CGFloat = 26
   var body: some View {
-    if state.undoAvailable == true {
+    let state = context.state
+    // Stale = the Undo deadline passed (it's the update's staleDate)
+    if state.undoAvailable == true && !context.isStale {
       Button(intent: CocoUndoLogIntent()) {
         Label(state.cfg.label("undo", "Undo"), systemImage: "arrow.uturn.backward")
           .font(.caption.weight(.bold))
@@ -250,6 +252,8 @@ struct SameOrNewToggle: View {
       // do-nothing button, so tapping it doesn't flip the toggle.
       Toggle(isOn: same, intent: CocoSetSameClimbIntent(same: !same)) { EmptyView() }
         .toggleStyle(SameOrNewStyle(newLabel: newLabel, sameLabel: sameLabel, large: large, dimSame: false))
+        // Fresh toggle after every change, so a double tap can't leave a stale look (see ColorStrip)
+        .id("same-\(same)")
         .overlay {
           HStack(spacing: 0) {
             if same { Color.clear.frame(maxWidth: .infinity) }
@@ -319,8 +323,14 @@ struct ColorStrip: View {
         // A toggle, not a button: iOS flips a toggle the moment it's tapped,
         // so the ring shows at once instead of after the ~1s round trip
         // through the app (the old ring clears when the update lands).
-        Toggle(isOn: attrs.colorIds[i] == selectedId, intent: CocoSetHoldColorIntent(index: i)) { EmptyView() }
+        // iOS keeps a toggle's flipped look until it sees that toggle's value
+        // change, so after quick taps stale rings stuck. Tying each dot's
+        // identity (view and intent) to the current pick makes every update
+        // replace them with fresh toggles.
+        let pick = same ? (selectedId ?? "none") : "\(state.colorIndex)"
+        Toggle(isOn: attrs.colorIds[i] == selectedId, intent: CocoSetHoldColorIntent(index: i, shownPick: pick)) { EmptyView() }
           .toggleStyle(HoldDotStyle(fill: color(hex: attrs.colorHexes[i]), dot: dot, picked: picked, row: row))
+          .id("\(i)-\(pick)")
       }
     }
   }
