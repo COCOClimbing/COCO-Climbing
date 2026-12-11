@@ -2504,7 +2504,8 @@ export default function FriendsScreen() {
           </View>
         </>
       )}
-      {(() => {
+      {/* The opened session lists its awards below, so the row keeps room for Min */}
+      {!inDetail && (() => {
         const fa = entry.sessionId ? feedAch[entry.sessionId] : undefined;
         if (!fa || !(fa.badges?.length || fa.trophies?.length)) return null;
         return (
