@@ -39,6 +39,7 @@ import { uploadMedia, shrinkPhotoForUpload } from '../utils/mediaUpload';
 import { DaySession, sessionStats, mergeClimbs, sessionTimeOfDay, formatSessionLabel, TRAINING_KIND_LABEL, trainingKind } from '../utils/sessionHelpers';
 import SessionCard, { prefetchSessionCards } from '../components/SessionCard';
 import { SessionStatsBlock } from '../components/SessionBreakdown';
+import SessionGradeChart from '../components/SessionGradeChart';
 import PhotoViewer, { usePhotoOrigins, PhotoClipContext } from '../components/PhotoViewer';
 import VideoPlaceholder, { isVideoUri } from '../components/VideoPlaceholder';
 
@@ -270,6 +271,7 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
         climbs: allClimbs.filter(c => c.sessionId === s.id),
         startedAt: s.startedAt ?? '',
         lastClimbAt: s.lastClimbAt,
+        endedAt: s.endedAt,
         title: s.title,
         notes: s.notes,
         friends: s.friends,
@@ -1085,6 +1087,7 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
 
 
             <SessionStatsBlock day={activeSession} />
+            <SessionGradeChart day={activeSession} />
           </View>
 
           {/* Preset placeholders: tap to log, swipe to skip */}
@@ -1360,6 +1363,7 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
 
 
             <SessionStatsBlock day={day} />
+            <SessionGradeChart day={day} />
           </View>
 
           <SessionAwards badges={badgesBySession[day.sessionId]} trophies={trophiesBySession[day.sessionId]} colors={colors} style={{ marginBottom: SPACING.md }} />

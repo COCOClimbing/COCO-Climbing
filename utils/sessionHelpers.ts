@@ -9,6 +9,7 @@ export interface DaySession {
   climbs: Climb[];
   startedAt: string;
   lastClimbAt?: string;
+  endedAt?: string;
   title?: string;
   notes?: string;
   friends?: { id: string; name: string }[];
