@@ -10,7 +10,7 @@ import type { ShareClimb } from '../components/share/shareStats';
 
 // A climb (database row or local Climb), cut down to what share cards read.
 export function toShareClimb(c: any): ShareClimb {
-  return { type: c.type, outcome: c.outcome, grade: c.grade ?? '', gradeSystem: c.grade_system ?? c.gradeSystem, attempts: c.attempts ?? 1, date: c.date };
+  return { type: c.type, outcome: c.outcome, grade: c.grade ?? '', gradeSystem: c.grade_system ?? c.gradeSystem, attempts: c.attempts ?? 1 };
 }
 
 export interface FriendProfile {
