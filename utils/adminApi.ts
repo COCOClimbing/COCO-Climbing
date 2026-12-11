@@ -44,6 +44,7 @@ function toSummary(row: any): SessionSummary {
     },
     sessionDate: normDate(s.date),
     sessionTime: sessionStartTime(s.started_at, climbs),
+    endedAt: s.ended_at ?? undefined,
     climbCount: climbs.reduce((sum, c) => sum + climbCount(c), 0),
     sends: climbs.filter(c => (c.outcome === 'send' || c.outcome === 'flash') && c.type !== 'hangboard' && c.type !== 'lift').length,
     flashes: climbs.filter(c => c.outcome === 'flash').length,

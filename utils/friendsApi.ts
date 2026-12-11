@@ -47,6 +47,7 @@ export type SessionSummary = {
   sessionDate: string;
   sessionId?: string;
   sessionTime?: string;
+  endedAt?: string; // when the session was ended, for its length on the opened post
   climbCount: number;
   sends: number;
   flashes: number;
@@ -151,6 +152,9 @@ export async function getFriendSessionSummaries(friend: FriendProfile, daysBack:
   const sessionStartedAtMap = new Map<string, string>(
     friendSessions.filter((s: any) => s.started_at).map((s: any) => [s.id, s.started_at])
   );
+  const sessionEndedAtMap = new Map<string, string>(
+    friendSessions.filter((s: any) => s.ended_at).map((s: any) => [s.id, s.ended_at])
+  );
 
   const endedSessionIds = new Set(friendSessions.map((s: any) => s.id));
   const eligibleClimbs = climbs.filter((c: any) => !c.session_id || endedSessionIds.has(c.session_id));
@@ -200,7 +204,7 @@ export async function getFriendSessionSummaries(friend: FriendProfile, daysBack:
     const sessionNotes = friendSessionId ? (sessionNotesMap.get(friendSessionId) ?? undefined) : undefined;
     const sessionTitle = friendSessionId ? (sessionTitleMap.get(friendSessionId) ?? undefined) : undefined;
     const sessionLocation = friendSessionId ? (sessionLocationMap.get(friendSessionId) ?? undefined) : undefined;
-    summaries.push({ friend, sessionDate, sessionTime: firstClimbTime, climbCount: sessionClimbs.reduce((sum: number, c: any) => sum + climbCount(c), 0), sends, flashes, hardestGrade, hardestGradeSystem, environment, climbType, climbs: sessionClimbs.map(toShareClimb), training: trainingKind(sessionClimbs), sessionPhotos: sessionPhotos.length > 0 ? sessionPhotos : undefined, sessionId: friendSessionId, partners, notes: sessionNotes, title: sessionTitle, location: sessionLocation });
+    summaries.push({ friend, sessionDate, sessionTime: firstClimbTime, endedAt: friendSessionId ? sessionEndedAtMap.get(friendSessionId) : undefined, climbCount: sessionClimbs.reduce((sum: number, c: any) => sum + climbCount(c), 0), sends, flashes, hardestGrade, hardestGradeSystem, environment, climbType, climbs: sessionClimbs.map(toShareClimb), training: trainingKind(sessionClimbs), sessionPhotos: sessionPhotos.length > 0 ? sessionPhotos : undefined, sessionId: friendSessionId, partners, notes: sessionNotes, title: sessionTitle, location: sessionLocation });
   }
 
   summaries.sort((a, b) => new Date(b.sessionDate).getTime() - new Date(a.sessionDate).getTime());
