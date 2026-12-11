@@ -3,6 +3,7 @@ import { View, Text, StyleSheet } from 'react-native';
 import { useTheme } from '../utils/ThemeContext';
 import { FONTS, SPACING, CLIMB_TYPES } from '../utils/theme';
 import { DaySession, isTrainingClimb, sessionStats, TRAINING_KIND_LABEL } from '../utils/sessionHelpers';
+import { sessionMinutes } from '../utils/sessionGraph';
 
 // Stats shown once a session is opened: sends, flashes, total tries and send
 // rate (sends ÷ climbs). Used by the Activity feed's opened post and the
@@ -61,14 +62,16 @@ const styles = StyleSheet.create({
 });
 
 // The full stats block for an opened session in the Sessions tab, laid out
-// like the Activity feed's opened post: Type / Climbs / Hardest, a hairline,
-// then the Sends / Flashes / Attempts / Send rate row.
+// like the Activity feed's opened post: Type / Climbs / Hardest / Min, a
+// hairline, then the Sends / Flashes / Attempts / Send rate row. Min is left
+// out when the session length can't be worked out.
 export function SessionStatsBlock({ day }: { day: DaySession }) {
   const { colors } = useTheme();
   const { hardest, projecting, gradedCount, training } = sessionStats(day);
   // Same rules as the session cards in the list.
   const typeSource = hardest ?? day.climbs.find(c => !isTrainingClimb(c));
   const typeLabel = training ? TRAINING_KIND_LABEL[training] : (CLIMB_TYPES.find(t => t.id === typeSource?.type)?.label ?? '—');
+  const minutes = sessionMinutes(day.startedAt, day.climbs, day.lastClimbAt);
 
   return (
     <View style={[styles.block, { borderTopColor: colors.border }]}>
@@ -78,7 +81,8 @@ export function SessionStatsBlock({ day }: { day: DaySession }) {
         ) : (
           <>
             <View style={styles.stat}>
-              <Text style={[styles.num, { color: colors.textPrimary }]}>{typeLabel}</Text>
+              {/* Shrinks to fit when Min makes it a four-column row ("Auto Belay") */}
+              <Text style={[styles.num, { color: colors.textPrimary }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{typeLabel}</Text>
               <Text style={[styles.lbl, { color: colors.textSecondary }]}>Type</Text>
             </View>
             {!training && (
@@ -96,6 +100,15 @@ export function SessionStatsBlock({ day }: { day: DaySession }) {
                 <View style={styles.stat}>
                   <Text style={[styles.num, { color: colors.accent }]}>{hardest.grade}</Text>
                   <Text style={[styles.lbl, { color: colors.textSecondary }]}>Hardest</Text>
+                </View>
+              </>
+            )}
+            {minutes != null && (
+              <>
+                <View style={[styles.divider, { backgroundColor: colors.border }]} />
+                <View style={styles.stat}>
+                  <Text style={[styles.num, { color: colors.textPrimary }]}>{minutes}</Text>
+                  <Text style={[styles.lbl, { color: colors.textSecondary }]}>Min</Text>
                 </View>
               </>
             )}

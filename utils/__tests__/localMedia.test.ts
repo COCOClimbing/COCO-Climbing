@@ -29,7 +29,7 @@ describe('rebaseMediaPaths', () => {
   it('returns the same object when nothing changes', () => {
     const item = { id: 'c', mediaUris: ['https://x/a.jpg'] };
     expect(rebaseMediaPaths(item, NEW)).toBe(item);
-    const bare = { id: 'd' };
+    const bare: { id: string; mediaUri?: string } = { id: 'd' };
     expect(rebaseMediaPaths(bare, NEW)).toBe(bare);
   });
 });

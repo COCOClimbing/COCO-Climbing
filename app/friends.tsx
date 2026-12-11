@@ -28,6 +28,8 @@ import {
 import { PhotoGroup, useGroupedPhoto, preloadPhotos } from '../components/PhotoGroup';
 import ShareModal from '../components/ShareModal';
 import SessionBreakdown from '../components/SessionBreakdown';
+import SessionGradeChart from '../components/SessionGradeChart';
+import { sessionMinutes } from '../utils/sessionGraph';
 import { useTheme } from '../utils/ThemeContext';
 import { useTabBarSpace } from '../components/BottomTabBar';
 import { useHeaderScroll, useHideHeader } from '../utils/HeaderScroll';
@@ -2384,8 +2386,12 @@ export default function FriendsScreen() {
     );
   }
 
-  function renderPostTop(entry: SessionSummary, inDetail: boolean) {
+  // detailClimbs: the opened session's climbs (with times), so its stats row
+  // can add the session length like the Sessions tab's opened session. Feed
+  // cards don't show it.
+  function renderPostTop(entry: SessionSummary, inDetail: boolean, detailClimbs?: { date?: string | null }[]) {
     const isOutdoor = entry.environment === 'outdoor';
+    const minutes = inDetail && !entry.training ? sessionMinutes(entry.sessionTime, detailClimbs ?? []) : null;
     // Same Type label and per-side Hardest as the share cards ("Boulder + TR",
     // "V4 / 5.11a"), each grade in the viewer's system.
     const typeSummary = entry.climbs ? sessionTypeSummary(entry.climbs) : null;
@@ -2496,7 +2502,17 @@ export default function FriendsScreen() {
           </View>
         </>
       ) : null}
-      {(() => {
+      {minutes != null && (
+        <>
+          <View style={[styles.cardStatDivider, { backgroundColor: colors.border }]} />
+          <View style={styles.cardStat}>
+            <Text style={[styles.cardStatNum, { color: colors.textPrimary }]}>{minutes}</Text>
+            <Text style={[styles.cardStatLbl, { color: colors.textSecondary }]}>Min</Text>
+          </View>
+        </>
+      )}
+      {/* The opened session lists its awards below, so the row keeps room for Min */}
+      {!inDetail && (() => {
         const fa = entry.sessionId ? feedAch[entry.sessionId] : undefined;
         if (!fa || !(fa.badges?.length || fa.trophies?.length)) return null;
         return (
@@ -2584,8 +2600,9 @@ export default function FriendsScreen() {
     return (
       <DetailScreen onBack={closeDetail}>
         <ScrollView ref={sessionDetailScrollRef} contentContainerStyle={[styles.detailContent, { paddingTop: detailTopInset, paddingBottom: tabBarSpace }]}>
-          {renderPostTop(entry, true)}
+          {renderPostTop(entry, true, climbs)}
           <SessionBreakdown climbs={climbs} />
+          <SessionGradeChart climbs={climbs} background={colors.bg} />
           {entry.sessionId && feedAch[entry.sessionId] ? (
             <SessionAwards badges={feedAch[entry.sessionId].badges} trophies={feedAch[entry.sessionId].trophies} colors={colors} style={{ marginTop: SPACING.md }} />
           ) : null}

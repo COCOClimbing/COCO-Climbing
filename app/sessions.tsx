@@ -41,6 +41,7 @@ import { videosLeftInSession, sourceMenuMessage, keepVideosWithinLimit } from '.
 import { DaySession, sessionStats, mergeClimbs, sessionTimeOfDay, formatSessionLabel, TRAINING_KIND_LABEL, trainingKind } from '../utils/sessionHelpers';
 import SessionCard, { prefetchSessionCards } from '../components/SessionCard';
 import { SessionStatsBlock } from '../components/SessionBreakdown';
+import SessionGradeChart from '../components/SessionGradeChart';
 import PhotoViewer, { usePhotoOrigins, PhotoClipContext } from '../components/PhotoViewer';
 import VideoPlaceholder, { isVideoUri } from '../components/VideoPlaceholder';
 import { removeMediaPrompt } from '../utils/media';
@@ -1095,6 +1096,7 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
 
 
             <SessionStatsBlock day={activeSession} />
+            <SessionGradeChart climbs={activeSession.climbs} />
           </View>
 
           {/* Preset placeholders: tap to log, swipe to skip */}
@@ -1368,6 +1370,7 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
 
 
             <SessionStatsBlock day={day} />
+            <SessionGradeChart climbs={day.climbs} />
           </View>
 
           <SessionAwards badges={badgesBySession[day.sessionId]} trophies={trophiesBySession[day.sessionId]} colors={colors} style={{ marginBottom: SPACING.md }} />
