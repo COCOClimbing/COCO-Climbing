@@ -1230,6 +1230,13 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
             <Text style={[styles.metaLabel, { color: colors.textMuted }]}>MEDIA</Text>
             {allActiveMedia.length > 0 ? (
               <TabSwipeGuard><ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: SPACING.sm }}>
+                <TouchableOpacity
+                  style={[styles.mediaThumbnail, styles.mediaAddTile, { marginRight: SPACING.sm, borderColor: colors.border, backgroundColor: colors.bg }]}
+                  onPress={() => handlePickActiveSessionMedia(activeSession.sessionId, activeMediaItems, setActiveMediaItems, activeNotes, activeFriends, activeLocation)}
+                  activeOpacity={0.7}
+                >
+                  <Text style={{ fontSize: 30, color: colors.textMuted }}>+</Text>
+                </TouchableOpacity>
                 {allActiveMedia.map((item, idx) => (
                   <TouchableOpacity
                     key={idx}
@@ -1242,13 +1249,6 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
                     <MediaThumb viewRef={registerPhoto(item.uri, 8)} uri={item.uri} type={item.type} style={styles.mediaThumbnail} />
                   </TouchableOpacity>
                 ))}
-                <TouchableOpacity
-                  style={[styles.mediaThumbnail, styles.mediaAddTile, { borderColor: colors.border, backgroundColor: colors.bg }]}
-                  onPress={() => handlePickActiveSessionMedia(activeSession.sessionId, activeMediaItems, setActiveMediaItems, activeNotes, activeFriends, activeLocation)}
-                  activeOpacity={0.7}
-                >
-                  <Text style={{ fontSize: 30, color: colors.textMuted }}>+</Text>
-                </TouchableOpacity>
               </ScrollView></TabSwipeGuard>
             ) : (
               <TouchableOpacity
@@ -1472,6 +1472,13 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
             <Text style={[styles.metaLabel, { color: colors.textMuted }]}>MEDIA</Text>
             {allMedia.length > 0 ? (
               <TabSwipeGuard><ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: SPACING.sm }}>
+                <TouchableOpacity
+                  style={[styles.mediaThumbnail, styles.mediaAddTile, { marginRight: SPACING.sm, borderColor: colors.border, backgroundColor: colors.bg }]}
+                  onPress={handlePickSessionMedia}
+                  activeOpacity={0.7}
+                >
+                  <Text style={{ fontSize: 30, color: colors.textMuted }}>+</Text>
+                </TouchableOpacity>
                 {allMedia.map((item, idx) => (
                   <TouchableOpacity
                     key={idx}
@@ -1484,13 +1491,6 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
                     <MediaThumb viewRef={registerPhoto(item.uri, 8)} uri={item.uri} type={item.type} style={styles.mediaThumbnail} />
                   </TouchableOpacity>
                 ))}
-                <TouchableOpacity
-                  style={[styles.mediaThumbnail, styles.mediaAddTile, { borderColor: colors.border, backgroundColor: colors.bg }]}
-                  onPress={handlePickSessionMedia}
-                  activeOpacity={0.7}
-                >
-                  <Text style={{ fontSize: 30, color: colors.textMuted }}>+</Text>
-                </TouchableOpacity>
               </ScrollView></TabSwipeGuard>
             ) : (
               <TouchableOpacity

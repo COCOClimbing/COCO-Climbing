@@ -66,7 +66,7 @@ function GraphBlock({ graph, showTitle, background }: { graph: SessionGraph; sho
         </View>
         {graph.unplaced > 0 && (
           <Text style={[styles.legendText, { color: colors.textMuted }]}>
-            {graph.unplaced} custom-grade {graph.unplaced === 1 ? 'climb' : 'climbs'} not shown
+            Custom grades hidden
           </Text>
         )}
       </View>
