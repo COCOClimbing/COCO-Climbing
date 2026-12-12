@@ -108,6 +108,11 @@ export function createMediaRetryScheduler(deps: {
 // link, which phones and the CDN had cached: the deleted clip kept coming back.
 // Stable for a given file, so retries of the same clip still share a path.
 export function clipUploadPath(userId: string, prefix: string, localUri: string, ext: string): string {
+  return `${userId}/${prefix}_${clipFileKey(localUri)}.${ext}`;
+}
+
+// The part of a clip's upload name that comes from its local file name
+export function clipFileKey(localUri: string): string {
   const name = localUri.split('/').pop() || localUri;
   // FNV-1a, 32-bit, twice with different seeds: a short, stable name
   const fnv = (seed: number) => {
@@ -115,7 +120,7 @@ export function clipUploadPath(userId: string, prefix: string, localUri: string,
     for (let i = 0; i < name.length; i++) { h ^= name.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
     return h.toString(36);
   };
-  return `${userId}/${prefix}_${fnv(0x811c9dc5)}${fnv(0x2f6b3c1d)}.${ext}`;
+  return `${fnv(0x811c9dc5)}${fnv(0x2f6b3c1d)}`;
 }
 
 type MediaType = 'photo' | 'video';
@@ -140,4 +145,35 @@ export function applyUploadedMedia(
   const kept = new Set(uris);
   const removed = [...uploaded.values()].filter(url => !kept.has(url));
   return { uris, types, removed };
+}
+
+// Media for a record after the launch merge, when the database holds uploaded
+// links the phone doesn't. Removed links (the user deleted them; the database
+// can still list them while the clips left on the phone are all mid-upload)
+// are skipped, so a deleted clip doesn't come back, and clips still uploading
+// from this phone are kept after the database's links instead of being
+// replaced by them. Returns null when nothing should change.
+export function mergeCloudMedia(
+  local: { uris: string[]; types: (MediaType | undefined)[] },
+  cloud: { uris: string[]; types: (MediaType | undefined)[] },
+  opts: { removed: Set<string>; isLive: (url: string) => boolean; localExists: (uri: string) => boolean },
+): { uris: string[]; types: MediaType[] } | null {
+  if (local.uris.some(u => u.startsWith('http'))) return null; // local already has uploads
+  const uris: string[] = [];
+  const types: MediaType[] = [];
+  cloud.uris.forEach((u, i) => {
+    if (!u?.startsWith('https://') || !opts.isLive(u) || opts.removed.has(u)) return;
+    uris.push(u);
+    types.push(cloud.types[i] ?? 'photo');
+  });
+  if (uris.length === 0) return null;
+  local.uris.forEach((u, i) => {
+    if (!u || !opts.localExists(u)) return; // stale path: the file is gone
+    // Already uploaded (the DB has its link; this phone missed saving it)
+    const key = `_${clipFileKey(u)}.`;
+    if (uris.some(c => c.includes(key))) return;
+    uris.push(u);
+    types.push(local.types[i] ?? 'photo');
+  });
+  return { uris, types };
 }

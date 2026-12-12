@@ -5,7 +5,7 @@ import { supabase } from './supabase';
 import { getAllClimbs, getAllSessions, getAllNamedProjects, bulkSaveClimbs, bulkSaveSessions, bulkSaveNamedProjects, NamedProject, triggerClimbsRefresh, triggerFeedRefresh, getDeletedClimbIds, getDeletedSessionIds, getPendingDeletes, removePendingDelete } from './storage';
 import { listMediaKeys, deleteMedia, compressAndUpload, uploadExt } from './mediaUpload';
 import { healMediaPaths } from './localMedia';
-import { createMediaRetryScheduler, hasPendingLocalMedia, uploadedMedia, clipUploadPath } from './mediaRetry';
+import { createMediaRetryScheduler, hasPendingLocalMedia, uploadedMedia, clipUploadPath, mergeCloudMedia } from './mediaRetry';
 
 const SUPABASE_STORAGE_HOST = 'oexaqytotrxqbxmzqabu.supabase.co/storage';
 const R2_MIGRATION_FLAG = 'coco_r2_migration_v3';
@@ -206,61 +206,58 @@ export async function mergeData(userId: string): Promise<void> {
   const newClimbs   = cloudClimbs.filter(r => !localClimbIds.has(r.id) && !deletedClimbIds.has(r.id)).map(rowToClimb);
   const newProjects = cloudProjects.filter(r => !localProjectIds.has(r.id)).map(rowToProject);
 
-  // For records that exist in both, backfill media URLs from DB into local when
-  // local has none (e.g. after migrateLocalMediaUrls stripped dead Supabase URLs
-  // but the DB still has the R2 URL from the migration script or a prior sync).
+  // For records that exist in both, take uploaded media from the DB when local
+  // has none: after migrateLocalMediaUrls stripped dead Supabase URLs, or when
+  // local only has file:// paths (iOS cleared a file before its upload, or a
+  // clip is still uploading). See mergeCloudMedia: links the user removed are
+  // skipped and clips still uploading from this phone are kept.
   const cloudSessionById = new Map(cloudSessions.map(r => [r.id, r]));
   const cloudClimbById   = new Map(cloudClimbs.map(r => [r.id, r]));
+  const removedMedia = await getRemovedMedia();
 
-  // Backfill whenever local has no http:// URIs but DB does — covers both the
-  // "local is empty" case and the "local has stale file:// paths" case where
-  // the original file was cleared by iOS before a successful R2 upload.
-  const sessionsNeedingMedia = localSessions.filter(s => {
-    const localHasHttp = s.mediaUris?.some(u => u.startsWith('http'));
-    if (localHasHttp) return false;
-    const cloud = cloudSessionById.get(s.id);
-    return cloud?.media_uris?.some((u: string) => u.startsWith('https://') && !isDeadMediaUrl(u));
-  });
-  const climbsNeedingMedia = cleanedLocalClimbs.filter(c => {
-    const localHasHttp = c.mediaUris?.some(u => u.startsWith('http'));
-    if (localHasHttp) return false;
-    const cloud = cloudClimbById.get(c.id);
-    return cloud?.media_uris?.some((u: string) => u.startsWith('https://') && !isDeadMediaUrl(u));
-  });
+  async function withCloudMedia<T extends { id: string; mediaUris?: string[]; mediaUri?: string; mediaTypes?: ('photo' | 'video')[]; mediaType?: 'photo' | 'video' }>(
+    rec: T, cloud: any,
+  ): Promise<T | null> {
+    if (!cloud?.media_uris?.length) return null;
+    const localUris = rec.mediaUris ?? (rec.mediaUri ? [rec.mediaUri] : []);
+    if (localUris.some(u => u.startsWith('http'))) return null;
+    const exists = new Set<string>();
+    for (const u of localUris) {
+      const info = await FileSystem.getInfoAsync(u).catch(() => ({ exists: false }));
+      if (info.exists) exists.add(u);
+    }
+    const merged = mergeCloudMedia(
+      { uris: localUris, types: localUris.map((_, i) => rec.mediaTypes?.[i] ?? rec.mediaType) },
+      { uris: cloud.media_uris as string[], types: (cloud.media_types ?? []) as ('photo' | 'video')[] },
+      { removed: removedMedia, isLive: u => !isDeadMediaUrl(u), localExists: u => exists.has(u) },
+    );
+    if (!merged) return null;
+    return { ...rec, mediaUris: merged.uris, mediaTypes: merged.types, mediaUri: merged.uris[0], mediaType: merged.types[0] };
+  }
 
-  const mergedSessions = sessionsNeedingMedia.length > 0
-    ? localSessions.map(s => {
-        const localHasHttp = s.mediaUris?.some(u => u.startsWith('http'));
-        const cloud = cloudSessionById.get(s.id);
-        if (!localHasHttp && cloud?.media_uris?.length) {
-          const uris = (cloud.media_uris as string[]).filter(u => u.startsWith('https://') && !isDeadMediaUrl(u));
-          if (uris.length) return { ...s, mediaUris: uris, mediaUri: uris[0] };
-        }
-        return s;
-      })
-    : localSessions;
-
-  const mergedClimbs = climbsNeedingMedia.length > 0
-    ? cleanedLocalClimbs.map(c => {
-        const localHasHttp = c.mediaUris?.some(u => u.startsWith('http'));
-        const cloud = cloudClimbById.get(c.id);
-        if (!localHasHttp && cloud?.media_uris?.length) {
-          const uris = (cloud.media_uris as string[]).filter(u => u.startsWith('https://') && !isDeadMediaUrl(u));
-          if (uris.length) return { ...c, mediaUris: uris, mediaUri: uris[0] };
-        }
-        return c;
-      })
-    : cleanedLocalClimbs;
-
+  let sessionsMediaChanged = 0;
+  const mergedSessions: Session[] = [];
+  for (const s of localSessions) {
+    const m = await withCloudMedia(s, cloudSessionById.get(s.id));
+    if (m) sessionsMediaChanged++;
+    mergedSessions.push(m ?? s);
+  }
+  let climbsMediaChanged = 0;
+  const mergedClimbs: Climb[] = [];
+  for (const c of cleanedLocalClimbs) {
+    const m = await withCloudMedia(c, cloudClimbById.get(c.id));
+    if (m) climbsMediaChanged++;
+    mergedClimbs.push(m ?? c);
+  }
   const allSessions = [...mergedSessions, ...newSessions];
   const allClimbs   = [...mergedClimbs,   ...newClimbs];
 
-  if (newSessions.length > 0 || sessionsNeedingMedia.length > 0) await bulkSaveSessions(allSessions);
-  if (newClimbs.length > 0 || climbsNeedingMedia.length > 0) await bulkSaveClimbs(allClimbs);
+  if (newSessions.length > 0 || sessionsMediaChanged > 0) await bulkSaveSessions(allSessions);
+  if (newClimbs.length > 0 || climbsMediaChanged > 0) await bulkSaveClimbs(allClimbs);
   if (newProjects.length > 0) await bulkSaveNamedProjects([...localProjects, ...newProjects]);
 
   // If new cloud data was pulled into local storage, reload the activity feed
-  if (newSessions.length > 0 || newClimbs.length > 0 || sessionsNeedingMedia.length > 0 || climbsNeedingMedia.length > 0) triggerFeedRefresh();
+  if (newSessions.length > 0 || newClimbs.length > 0 || sessionsMediaChanged > 0 || climbsMediaChanged > 0) triggerFeedRefresh();
 
   // Upload everything local to cloud (covers records only on device)
   await uploadAllLocalData(userId);
@@ -358,9 +355,51 @@ async function uploadClimbMedia(climb: Climb, userId: string): Promise<void> {
   await supabase.from('climbs').upsert(climbToRow(latest, userId), { onConflict: 'id' });
 }
 
+// Links the user removed (or that were deleted from R2 for another reason), so
+// the launch merge never brings them back from a database row that still lists
+// them. Newest last, capped: a row is cleaned up at its next sync anyway.
+const REMOVED_MEDIA_KEY = 'coco_removed_media_v1';
+const REMOVED_MEDIA_MAX = 500;
+
+export async function getRemovedMedia(): Promise<Set<string>> {
+  try {
+    const raw = await AsyncStorage.getItem(REMOVED_MEDIA_KEY);
+    const list = raw ? JSON.parse(raw) : [];
+    return new Set(Array.isArray(list) ? list.filter((u): u is string => typeof u === 'string') : []);
+  } catch {
+    return new Set();
+  }
+}
+
+async function rememberRemovedMedia(urls: string[]): Promise<void> {
+  if (!urls.length) return;
+  const known = await getRemovedMedia();
+  urls.forEach(u => { known.delete(u); known.add(u); });
+  const list = [...known].slice(-REMOVED_MEDIA_MAX);
+  try { await AsyncStorage.setItem(REMOVED_MEDIA_KEY, JSON.stringify(list)); } catch {}
+}
+
+// A row's DB media minus removed links, ready to upsert; null if nothing to drop
+async function dbMediaWithoutRemoved(
+  table: 'sessions' | 'climbs',
+  id: string,
+): Promise<{ media_uris: string[] | null; media_types: string[] | null } | null> {
+  const removed = await getRemovedMedia();
+  if (removed.size === 0) return null;
+  const { data } = await supabase.from(table).select('media_uris, media_types').eq('id', id).maybeSingle();
+  const uris: string[] = data?.media_uris ?? [];
+  if (!uris.some(u => removed.has(u))) return null;
+  const types: string[] = data?.media_types ?? [];
+  const keep = uris.map((u, i) => ({ u, t: types[i] ?? 'photo' })).filter(x => !removed.has(x.u));
+  return keep.length
+    ? { media_uris: keep.map(x => x.u), media_types: keep.map(x => x.t) }
+    : { media_uris: null, media_types: null };
+}
+
 export async function deleteR2MediaUrls(urls: string[]): Promise<void> {
   const httpUrls = urls.filter(u => u.startsWith('http'));
   if (!httpUrls.length) return;
+  await rememberRemovedMedia(httpUrls);
   const { data: { session } } = await supabase.auth.getSession();
   if (!session) return;
   const keys = httpUrls.map(mediaKeyFromUrl).filter((k): k is string => !!k);
@@ -430,6 +469,11 @@ export async function syncSessionToCloud(sessionArg: Session, userId: string): P
   // uris.length > 0 but finalUris.length === 0 means upload failed (file:// pending) —
   // in that case, omit media_uris so the existing DB value (R2 URL) is preserved.
   const explicitlyNoMedia = uris.length === 0;
+  // Everything left is still uploading, so the DB keeps its list, but not the
+  // links the user removed: the launch merge and friends' feeds read them back.
+  const pendingCleanup = finalUris.length === 0 && !explicitlyNoMedia
+    ? await dbMediaWithoutRemoved('sessions', session.id)
+    : null;
   await supabase.from('sessions').upsert({
     id: session.id,
     user_id: userId,
@@ -443,7 +487,7 @@ export async function syncSessionToCloud(sessionArg: Session, userId: string): P
       ? { media_uris: finalUris, media_types: mediaTypes.filter((_, i) => mediaUris[i]?.startsWith('http')) }
       : explicitlyNoMedia
       ? { media_uris: null, media_types: null }
-      : {}),
+      : pendingCleanup ?? {}),
     started_at: session.startedAt ?? null,
     ended_at: session.endedAt ?? null,
   }, { onConflict: 'id' });
