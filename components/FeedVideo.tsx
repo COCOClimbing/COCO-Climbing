@@ -4,7 +4,7 @@ import { useVideoPlayer, VideoView } from 'expo-video';
 import { useEventListener } from 'expo';
 import { Ionicons } from '@expo/vector-icons';
 import { FONTS } from '../utils/theme';
-import { useAutoplayVideos } from '../utils/media';
+import { useAutoplayVideos, videoAspect, videoTileWidth } from '../utils/media';
 
 // A video in a feed / session photo strip. Plays muted and looping once it's
 // mostly on screen (if "Autoplay videos" is on) and pauses when scrolled away or
@@ -14,6 +14,10 @@ import { useAutoplayVideos } from '../utils/media';
 
 const VISIBLE_TO_PLAY = 0.6;   // fraction of the tile that must be on screen
 const CHECK_MS = 300;
+
+// Each clip's shape once known, so a tile scrolled back into view (or shown on
+// another card) starts at the right shape instead of jumping from portrait
+const aspectCache = new Map<string, number>();
 
 function formatDuration(sec: number): string {
   if (!sec || !isFinite(sec)) return '';
@@ -31,8 +35,10 @@ export default function FeedVideo({ uri, height, onPress, viewRef, suspended = f
 }) {
   const autoplay = useAutoplayVideos();
   const boxRef = useRef<View | null>(null);
-  // Portrait 9:16 until the real size is known
-  const [width, setWidth] = useState(Math.round(height * 9 / 16));
+  // Portrait 9:16 until the real shape is known
+  const [aspect, setAspect] = useState<number | null>(() => aspectCache.get(uri) ?? null);
+  const width = videoTileWidth(height, aspect);
+  useEffect(() => { setAspect(aspectCache.get(uri) ?? null); }, [uri]);
   const [duration, setDuration] = useState(0);
   const [muted, setMuted] = useState(true);
   const [playing, setPlaying] = useState(false);
@@ -47,10 +53,19 @@ export default function FeedVideo({ uri, height, onPress, viewRef, suspended = f
 
   useEventListener(player, 'sourceLoad', ({ duration: d, availableVideoTracks }) => {
     setDuration(d);
-    const size = availableVideoTracks?.[0]?.size ?? player.videoTrack?.size;
-    if (size?.width && size?.height) {
-      setWidth(Math.round(Math.min(height * size.width / size.height, height * 1.5)));
-    }
+    const track = availableVideoTracks?.[0]?.size ?? player.videoTrack?.size;
+    const known = aspectCache.get(uri);
+    if (known) { setAspect(known); return; }
+    const apply = (a: number | null) => {
+      if (!a) return;
+      aspectCache.set(uri, a);
+      setAspect(a);
+    };
+    // The track size ignores the clip's rotation, so take the shape from a small
+    // frame grab (it comes out turned the way the clip was filmed)
+    player.generateThumbnailsAsync(0, { maxWidth: 96, maxHeight: 96 })
+      .then(frames => apply(videoAspect(frames?.[0], track)))
+      .catch(() => apply(videoAspect(null, track)));
   });
   useEventListener(player, 'statusChange', ({ status }) => {
     if (status === 'error') setFailed(true);
@@ -118,6 +133,13 @@ export default function FeedVideo({ uri, height, onPress, viewRef, suspended = f
             </View>
           </View>
         )}
+        {!uri.startsWith('http') && (
+          // Only on this phone so far: friends see it once the upload lands
+          <View style={styles.pendingBadge} pointerEvents="none">
+            <Ionicons name="cloud-upload-outline" size={11} color="#fff" />
+            <Text style={styles.durationText}>Uploading…</Text>
+          </View>
+        )}
         {duration > 0 && (
           <View style={styles.durationBadge} pointerEvents="none">
             <Text style={styles.durationText}>{formatDuration(duration)}</Text>
@@ -156,6 +178,18 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 8,
     bottom: 8,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+    backgroundColor: 'rgba(0,0,0,0.55)',
+  },
+  pendingBadge: {
+    position: 'absolute',
+    left: 8,
+    top: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 6,

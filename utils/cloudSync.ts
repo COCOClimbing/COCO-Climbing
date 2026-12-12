@@ -1,9 +1,11 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { AppState } from 'react-native';
 import * as FileSystem from 'expo-file-system/legacy';
 import { supabase } from './supabase';
 import { getAllClimbs, getAllSessions, getAllNamedProjects, bulkSaveClimbs, bulkSaveSessions, bulkSaveNamedProjects, NamedProject, triggerClimbsRefresh, triggerFeedRefresh, getDeletedClimbIds, getDeletedSessionIds, getPendingDeletes, removePendingDelete } from './storage';
 import { listMediaKeys, deleteMedia, compressAndUpload, uploadExt } from './mediaUpload';
 import { healMediaPaths } from './localMedia';
+import { createMediaRetryScheduler, hasPendingLocalMedia, uploadedMedia } from './mediaRetry';
 
 const SUPABASE_STORAGE_HOST = 'oexaqytotrxqbxmzqabu.supabase.co/storage';
 const R2_MIGRATION_FLAG = 'coco_r2_migration_v3';
@@ -100,8 +102,7 @@ export async function uploadAllLocalData(userId: string): Promise<void> {
 
   if (sessions.length > 0) {
     const rows = sessions.map(s => {
-      const uris = (s.mediaUris ?? (s.mediaUri ? [s.mediaUri] : [])).filter(u => u.startsWith('http'));
-      const types = uris.map((_, i) => s.mediaTypes?.[i] ?? s.mediaType ?? 'photo');
+      const { uris, types } = uploadedMedia(s.mediaUris ?? (s.mediaUri ? [s.mediaUri] : []), s.mediaTypes, s.mediaType ?? 'photo');
       // Omit media_uris entirely when local has none — undefined is stripped from
       // JSON, so the DB's existing R2 URL is preserved rather than overwritten with null.
       return {
@@ -124,8 +125,7 @@ export async function uploadAllLocalData(userId: string): Promise<void> {
 
   if (climbs.length > 0) {
     const rows = climbs.map(c => {
-      const httpUris = (c.mediaUris ?? (c.mediaUri ? [c.mediaUri] : [])).filter(u => u.startsWith('http'));
-      const httpTypes = httpUris.map((_, i) => c.mediaTypes?.[i] ?? c.mediaType ?? 'photo');
+      const { uris: httpUris, types: httpTypes } = uploadedMedia(c.mediaUris ?? (c.mediaUri ? [c.mediaUri] : []), c.mediaTypes, c.mediaType ?? 'photo');
       const base = climbToRow(c, userId);
       if (httpUris.length > 0) {
         // Sync the http URIs explicitly
@@ -344,7 +344,8 @@ async function uploadClimbMedia(climb: Climb, userId: string): Promise<void> {
       const path = `${userId}/${climb.id}_${i}.${ext}`;
       uploaded.set(uri, await compressAndUpload(uri, type, path, session.access_token));
     } catch {
-      // Keep the local uri; reuploadMissingMedia retries on a later launch
+      // Keep the local uri and try again shortly (and on the next foreground)
+      scheduleMediaRetry(userId);
     }
   }
 
@@ -402,7 +403,10 @@ export async function syncSessionToCloud(sessionArg: Session, userId: string): P
           const ext = type === 'video' ? 'mp4' : 'jpg';
           const path = `${userId}/session_${session.id}_${i}.${ext}`;
           uploaded.set(uri, await compressAndUpload(uri, type, path, authSession.access_token));
-        } catch { /* keep the local uri for the next attempt */ }
+        } catch {
+          // Keep the local uri and try again shortly (and on the next foreground)
+          scheduleMediaRetry(userId);
+        }
       }
       if (uploaded.size > 0) {
         // Patch the session as stored *now* (media only) — writing back the copy
@@ -684,8 +688,38 @@ let reuploadRun: Promise<void> | null = null;
 export function reuploadMissingMedia(userId: string): Promise<void> {
   if (!reuploadRun) {
     reuploadRun = runReuploadMissingMedia(userId).finally(() => { reuploadRun = null; });
+    // Anything still local after this pass gets another go in a little while
+    reuploadRun.then(async () => { if (await pendingLocalMediaExists()) scheduleMediaRetry(userId); }).catch(() => {});
   }
   return reuploadRun;
+}
+
+// True if a climb or session on this phone still has media that never reached R2
+export async function pendingLocalMediaExists(): Promise<boolean> {
+  const [climbs, sessions] = await Promise.all([getAllClimbs(), getAllSessions()]);
+  return hasPendingLocalMedia(climbs) || hasPendingLocalMedia(sessions);
+}
+
+let retryUserId: string | null = null;
+const mediaRetry = createMediaRetryScheduler({
+  run: () => (retryUserId ? reuploadMissingMedia(retryUserId) : Promise.resolve()),
+  hasPending: pendingLocalMediaExists,
+  isActive: () => AppState.currentState === 'active',
+});
+
+// Retry un-uploaded media after a delay (backing off), while the app is open
+export function scheduleMediaRetry(userId: string): void {
+  retryUserId = userId;
+  mediaRetry.schedule();
+}
+
+// The app came back to the foreground: upload anything still local now. A
+// clip whose upload was cut off when the app went to the background used to
+// wait for the next cold launch, which can be days away.
+export async function retryPendingMediaOnForeground(userId: string): Promise<void> {
+  retryUserId = userId;
+  mediaRetry.reset();
+  if (await pendingLocalMediaExists()) await reuploadMissingMedia(userId);
 }
 
 async function runReuploadMissingMedia(userId: string): Promise<void> {

@@ -47,3 +47,29 @@ export function useAutoplayVideos(): boolean {
   }, []);
   return value;
 }
+
+// ─── Feed video tile shape ───────────────────────────────────────────────────
+
+type Size = { width: number; height: number } | null | undefined;
+
+function validSize(s: Size): s is { width: number; height: number } {
+  return !!s && s.width > 0 && s.height > 0 && isFinite(s.width) && isFinite(s.height);
+}
+
+// The shape a clip shows in, as width / height. A track's size is the raw
+// pixel size, before the rotation iPhones store on portrait clips (a portrait
+// clip is often 1920x1080 turned 90°), so it would make portrait clips look
+// landscape. A frame grabbed from the video comes out already turned, so its
+// size wins; the track size is only a fallback.
+export function videoAspect(frame: Size, track: Size): number | null {
+  if (validSize(frame)) return frame.width / frame.height;
+  if (validSize(track)) return track.width / track.height;
+  return null;
+}
+
+// Tile width for a fixed-height feed tile: portrait 9:16 until the shape is
+// known, and very wide clips capped at 3:2.
+export function videoTileWidth(height: number, aspect: number | null | undefined): number {
+  const a = aspect && aspect > 0 && isFinite(aspect) ? aspect : 9 / 16;
+  return Math.round(Math.min(height * a, height * 1.5));
+}
