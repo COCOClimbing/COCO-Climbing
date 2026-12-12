@@ -5,7 +5,7 @@ import { supabase } from './supabase';
 import { getAllClimbs, getAllSessions, getAllNamedProjects, bulkSaveClimbs, bulkSaveSessions, bulkSaveNamedProjects, NamedProject, triggerClimbsRefresh, triggerFeedRefresh, getDeletedClimbIds, getDeletedSessionIds, getPendingDeletes, removePendingDelete } from './storage';
 import { listMediaKeys, deleteMedia, compressAndUpload, uploadExt } from './mediaUpload';
 import { healMediaPaths } from './localMedia';
-import { createMediaRetryScheduler, hasPendingLocalMedia, uploadedMedia } from './mediaRetry';
+import { createMediaRetryScheduler, hasPendingLocalMedia, uploadedMedia, clipUploadPath } from './mediaRetry';
 
 const SUPABASE_STORAGE_HOST = 'oexaqytotrxqbxmzqabu.supabase.co/storage';
 const R2_MIGRATION_FLAG = 'coco_r2_migration_v3';
@@ -341,7 +341,7 @@ async function uploadClimbMedia(climb: Climb, userId: string): Promise<void> {
     if (uri.startsWith('http')) continue;
     try {
       const ext = type === 'video' ? 'mp4' : 'jpg';
-      const path = `${userId}/${climb.id}_${i}.${ext}`;
+      const path = clipUploadPath(userId, climb.id, uri, ext);
       uploaded.set(uri, await compressAndUpload(uri, type, path, session.access_token));
     } catch {
       // Keep the local uri and try again shortly (and on the next foreground)
@@ -401,7 +401,7 @@ export async function syncSessionToCloud(sessionArg: Session, userId: string): P
         if (uri.startsWith('http')) continue;
         try {
           const ext = type === 'video' ? 'mp4' : 'jpg';
-          const path = `${userId}/session_${session.id}_${i}.${ext}`;
+          const path = clipUploadPath(userId, `session_${session.id}`, uri, ext);
           uploaded.set(uri, await compressAndUpload(uri, type, path, authSession.access_token));
         } catch {
           // Keep the local uri and try again shortly (and on the next foreground)
@@ -751,7 +751,7 @@ async function runReuploadMissingMedia(userId: string): Promise<void> {
 
       try {
         const ext = type === 'video' ? 'mp4' : 'jpg';
-        const path = `${userId}/${climb.id}_${i}.${ext}`;
+        const path = clipUploadPath(userId, climb.id, uri, ext);
         patch.uploaded.set(uri, await compressAndUpload(uri, type, path, session.access_token));
       } catch {
         // keep the local uri for the next attempt
@@ -806,7 +806,7 @@ async function runReuploadMissingMedia(userId: string): Promise<void> {
 
       try {
         const ext = type === 'video' ? 'mp4' : 'jpg';
-        const path = `${userId}/session_${s.id}_${i}.${ext}`;
+        const path = clipUploadPath(userId, `session_${s.id}`, uri, ext);
         patch.uploaded.set(uri, await compressAndUpload(uri, type, path, session.access_token));
       } catch { /* keep the local uri for the next attempt */ }
     }

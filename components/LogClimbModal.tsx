@@ -23,6 +23,7 @@ import {
   saveLastEnvironment, getLastEnvironment,
 } from '../utils/storage';
 import { dropLongVideos, assetType, uploadExt, compressAndUpload, PICKER_OPTIONS } from '../utils/mediaUpload';
+import { clipUploadPath } from '../utils/mediaRetry';
 import { videosLeftInSession, sourceMenuMessage, keepVideosWithinLimit } from '../utils/videoLimit';
 import MediaThumb from './MediaThumb';
 import { supabase } from '../utils/supabase';
@@ -465,8 +466,9 @@ export default function LogClimbModal({ visible, onClose, onSaved, existingClimb
     if (outcome === 'send' || outcome === 'flash') setOutcome('attempt');
   }
 
+  // Named after the clip's own file, not its position (see clipUploadPath)
   async function uploadMedia(localUri: string, climbId: string, type: 'photo' | 'video'): Promise<string> {
-    const path = `${user!.id}/${climbId}.${uploadExt(type)}`;
+    const path = clipUploadPath(user!.id, climbId, localUri, uploadExt(type));
     const { data: { session } } = await supabase.auth.getSession();
     return compressAndUpload(localUri, type, path, session?.access_token ?? '');
   }
@@ -566,7 +568,7 @@ export default function LogClimbModal({ visible, onClose, onSaved, existingClimb
         const item = mediaItems[i];
         if (user && !item.uri.startsWith('http')) {
           try {
-            const url = await uploadMedia(item.uri, `${climbId}_${i}`, item.type);
+            const url = await uploadMedia(item.uri, climbId, item.type);
             finalMediaUris.push(url);
             finalMediaTypes.push(item.type);
           } catch {

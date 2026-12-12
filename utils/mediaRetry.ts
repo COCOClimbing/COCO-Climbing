@@ -100,3 +100,44 @@ export function createMediaRetryScheduler(deps: {
     get pendingTimer() { return timer !== null; },
   };
 }
+
+// Storage path for one clip, named after its own local file rather than its
+// position. Position names (session_<id>_<i>) gave a clip added after a
+// deletion the same path as the clip deleted from that slot, so it got that
+// clip's in-flight upload (shared by path), its background-upload note and its
+// link, which phones and the CDN had cached: the deleted clip kept coming back.
+// Stable for a given file, so retries of the same clip still share a path.
+export function clipUploadPath(userId: string, prefix: string, localUri: string, ext: string): string {
+  const name = localUri.split('/').pop() || localUri;
+  // FNV-1a, 32-bit, twice with different seeds: a short, stable name
+  const fnv = (seed: number) => {
+    let h = seed >>> 0;
+    for (let i = 0; i < name.length; i++) { h ^= name.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+    return h.toString(36);
+  };
+  return `${userId}/${prefix}_${fnv(0x811c9dc5)}${fnv(0x2f6b3c1d)}.${ext}`;
+}
+
+type MediaType = 'photo' | 'video';
+
+// Put freshly uploaded links into a media list as it is stored *now*. The list
+// read before the upload started went stale if the user removed a clip while
+// it uploaded, and writing it back brought the removed clip back. `extra` is
+// media that was shown but never stored (its copy to the app's folder failed);
+// it's added at the end once uploaded. Returns uploaded links no longer in the
+// list (removed mid-upload) so they can be deleted from storage.
+export function applyUploadedMedia(
+  stored: { uris: string[]; types: (MediaType | undefined)[] },
+  uploaded: Map<string, string>,
+  extra: { uri: string; type: MediaType }[] = [],
+): { uris: string[]; types: MediaType[]; removed: string[] } {
+  const uris = stored.uris.map(u => uploaded.get(u) ?? u);
+  const types = stored.uris.map((_, i) => stored.types[i] ?? 'photo');
+  for (const e of extra) {
+    const url = uploaded.get(e.uri);
+    if (url) { uris.push(url); types.push(e.type); }
+  }
+  const kept = new Set(uris);
+  const removed = [...uploaded.values()].filter(url => !kept.has(url));
+  return { uris, types, removed };
+}

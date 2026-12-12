@@ -37,6 +37,7 @@ import { syncSessionToCloud, deleteR2MediaUrls } from '../utils/cloudSync';
 import { TabSwipeGuard } from '../utils/useTabSwipe';
 import MediaThumb from '../components/MediaThumb';
 import { compressAndUpload, dropLongVideos, assetType, localExt, uploadExt, PICKER_OPTIONS } from '../utils/mediaUpload';
+import { clipUploadPath, applyUploadedMedia } from '../utils/mediaRetry';
 import { videosLeftInSession, sourceMenuMessage, keepVideosWithinLimit } from '../utils/videoLimit';
 import { DaySession, sessionStats, mergeClimbs, sessionTimeOfDay, formatSessionLabel, TRAINING_KIND_LABEL, trainingKind } from '../utils/sessionHelpers';
 import SessionCard, { prefetchSessionCards } from '../components/SessionCard';
@@ -534,7 +535,7 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
     finishActiveSession();
   }
 
-  async function handlePickActiveSessionMedia(sessionId: string, currentMediaItems: { uri: string; type: 'photo' | 'video' }[], setMediaItems: (items: { uri: string; type: 'photo' | 'video' }[]) => void, notes: string, friends: { id: string; name: string }[], location: string) {
+  async function handlePickActiveSessionMedia(sessionId: string, currentMediaItems: { uri: string; type: 'photo' | 'video' }[], setMediaItems: React.Dispatch<React.SetStateAction<{ uri: string; type: 'photo' | 'video' }[]>>, notes: string, friends: { id: string; name: string }[], location: string) {
     const videosLeft = await videosLeftInSession(sessionId, currentMediaItems, { skipSessionMedia: true });
     Alert.alert('Add Photo or Video', sourceMenuMessage(videosLeft), [
       { text: 'Camera',        onPress: () => launchActiveSessionMedia('camera', sessionId, currentMediaItems, setMediaItems, notes, friends, location) },
@@ -543,7 +544,59 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
     ]);
   }
 
-  async function launchActiveSessionMedia(source: 'camera' | 'library', sessionId: string, currentMediaItems: { uri: string; type: 'photo' | 'video' }[], setMediaItems: (items: { uri: string; type: 'photo' | 'video' }[]) => void, notes: string, friends: { id: string; name: string }[], location: string) {
+  // Upload newly picked session media, then put the links into the session as
+  // stored *now*, not the list read when the pick started: a clip removed while
+  // it uploaded used to come back when that old list was saved. Removed clips'
+  // uploads are deleted again, and the app's copies of uploaded files go.
+  // Returns the session's media after the update, or null if nothing changed.
+  async function uploadPickedSessionMedia(
+    sessionId: string,
+    items: { uri: string; type: 'photo' | 'video' }[],
+    isPermanentCopy: boolean[],
+    accessToken: string,
+  ): Promise<{ uris: string[]; types: ('photo' | 'video')[]; uploaded: Map<string, string> } | null> {
+    if (!user) return null;
+    const uploaded = new Map<string, string>();
+    for (const item of items) {
+      try {
+        const path = clipUploadPath(user.id, `session_${sessionId}`, item.uri, uploadExt(item.type));
+        uploaded.set(item.uri, await compressAndUpload(item.uri, item.type, path, accessToken));
+      } catch (uploadErr: any) {
+        // Keep the local file; reuploadMissingMedia retries it
+        console.warn('[uploadPickedSessionMedia] R2 upload failed:', uploadErr);
+      }
+    }
+    if (uploaded.size === 0) return null;
+
+    const sess = (await getAllSessions()).find(s => s.id === sessionId);
+    let result: { uris: string[]; types: ('photo' | 'video')[]; uploaded: Map<string, string> } | null = null;
+    if (sess) {
+      const storedUris = sess.mediaUris ?? (sess.mediaUri ? [sess.mediaUri] : []);
+      const next = applyUploadedMedia(
+        { uris: storedUris, types: storedUris.map((_, i) => sess.mediaTypes?.[i] ?? sess.mediaType) },
+        uploaded,
+        items.filter((_, i) => !isPermanentCopy[i]),
+      );
+      if (next.removed.length) deleteR2MediaUrls(next.removed).catch(() => {});
+      const updated = { ...sess, mediaUris: next.uris, mediaTypes: next.types, mediaUri: next.uris[0], mediaType: next.types[0] };
+      await saveSession(updated);
+      syncSessionToCloud(updated, user.id).catch(() => {});
+      triggerFeedRefresh();
+      triggerProjectsRefresh();
+      result = { uris: next.uris, types: next.types, uploaded };
+    } else {
+      // Session deleted while uploading
+      deleteR2MediaUrls([...uploaded.values()]).catch(() => {});
+    }
+    items.forEach((item, i) => {
+      if (isPermanentCopy[i] && uploaded.has(item.uri)) {
+        FileSystem.deleteAsync(item.uri, { idempotent: true }).catch(() => {});
+      }
+    });
+    return result;
+  }
+
+  async function launchActiveSessionMedia(source: 'camera' | 'library', sessionId: string, currentMediaItems: { uri: string; type: 'photo' | 'video' }[], setMediaItems: React.Dispatch<React.SetStateAction<{ uri: string; type: 'photo' | 'video' }[]>>, notes: string, friends: { id: string; name: string }[], location: string) {
     if (source === 'camera') {
       const { status } = await ImagePicker.requestCameraPermissionsAsync();
       if (status !== 'granted') { Alert.alert('Permission needed', 'Please allow camera access in Settings.'); return; }
@@ -595,41 +648,10 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
       return;
     }
 
-    const resolved = [...withLocal];
-    let anyUploaded = false;
-
-    for (let i = 0; i < permanentItems.length; i++) {
-      const item = permanentItems[i];
-      const slot = startIdx + i;
-      try {
-        const path = `${user.id}/session_${sessionId}_${slot}.${uploadExt(item.type)}`;
-        const url = await compressAndUpload(item.uri, item.type, path, authSession.access_token);
-        resolved[slot] = { uri: url, type: item.type };
-        anyUploaded = true;
-      } catch (uploadErr: any) {
-        console.warn('[launchActiveSessionMedia] R2 upload failed for slot', slot, ':', uploadErr);
-      }
-    }
-
-    if (anyUploaded) {
-      setMediaItems(resolved);
-      const allSessions = await getAllSessions();
-      const sess = allSessions.find(s => s.id === sessionId);
-      if (sess) {
-        const updatedUris = resolved.map(m => m.uri);
-        const updatedTypes = resolved.map(m => m.type);
-        const updated = { ...sess, mediaUris: updatedUris, mediaTypes: updatedTypes, mediaUri: updatedUris[0], mediaType: updatedTypes[0] };
-        await saveSession(updated);
-        if (user) syncSessionToCloud(updated, user.id).catch(() => {});
-        triggerFeedRefresh();
-        triggerProjectsRefresh();
-        setDays(prev => prev.map(d => d.sessionId === sessionId ? { ...d, mediaUris: updatedUris, mediaTypes: updatedTypes } : d));
-      }
-      for (let i = 0; i < permanentItems.length; i++) {
-        if (isPermanentCopy[i] && resolved[startIdx + i]?.uri?.startsWith('http')) {
-          FileSystem.deleteAsync(permanentItems[i].uri, { idempotent: true }).catch(() => {});
-        }
-      }
+    const done = await uploadPickedSessionMedia(sessionId, permanentItems, isPermanentCopy, authSession.access_token);
+    if (done) {
+      setMediaItems(prev => prev.map(m => ({ uri: done.uploaded.get(m.uri) ?? m.uri, type: m.type })));
+      setDays(prev => prev.map(d => d.sessionId === sessionId ? { ...d, mediaUris: done.uris, mediaTypes: done.types } : d));
     }
   }
 
@@ -730,49 +752,14 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
       return;
     }
 
-    const resolved = [...withLocal];
-    let anyUploaded = false;
-
-    for (let i = 0; i < permanentItems.length; i++) {
-      const item = permanentItems[i];
-      const slot = startIdx + i;
-      try {
-        const path = `${user.id}/session_${sessionId}_${slot}.${uploadExt(item.type)}`;
-        const url = await compressAndUpload(item.uri, item.type, path, authSession.access_token);
-        resolved[slot] = { uri: url, type: item.type };
-        anyUploaded = true;
-        // Permanent copy deleted AFTER the R2 URL is saved to local (below).
-      } catch (uploadErr: any) {
-        console.warn('[launchSessionMedia] R2 upload failed for slot', slot, ':', uploadErr);
-        // Keep permanent URI — reuploadMissingMedia will retry on next open.
-      }
-    }
-
-    if (anyUploaded) {
-      setSessionMediaItems(resolved);
-      // Save R2 URLs using the captured sessionId — not selectedDayRef (which may
-      // be null if the user navigated away while the upload was in progress).
-      const allSessions = await getAllSessions();
-      const sess = allSessions.find(s => s.id === sessionId);
-      if (sess) {
-        const updatedUris = resolved.map(m => m.uri);
-        const updatedTypes = resolved.map(m => m.type);
-        const updated = { ...sess, mediaUris: updatedUris, mediaTypes: updatedTypes, mediaUri: updatedUris[0], mediaType: updatedTypes[0] };
-        await saveSession(updated);
-        if (user) syncSessionToCloud(updated, user.id).catch(() => {});
-        triggerFeedRefresh();
-        triggerProjectsRefresh();
-        const dayUpdater = (d: DaySession): DaySession =>
-          d.sessionId === sessionId ? { ...d, mediaUris: updatedUris, mediaTypes: updatedTypes } : d;
-        setDays(prev => prev.map(dayUpdater));
-        setSelectedDay(prev => prev?.sessionId === sessionId ? dayUpdater(prev) : prev);
-      }
-      // NOW delete permanent copies — after R2 URLs are persisted to local.
-      for (let i = 0; i < permanentItems.length; i++) {
-        if (isPermanentCopy[i] && resolved[startIdx + i]?.uri?.startsWith('http')) {
-          FileSystem.deleteAsync(permanentItems[i].uri, { idempotent: true }).catch(() => {});
-        }
-      }
+    const done = await uploadPickedSessionMedia(sessionId, permanentItems, isPermanentCopy, authSession.access_token);
+    if (done) {
+      setSessionMediaItems(prev => prev.map(m => ({ uri: done.uploaded.get(m.uri) ?? m.uri, type: m.type })));
+      // By the captured sessionId, not selectedDayRef (null if the user left mid-upload)
+      const dayUpdater = (d: DaySession): DaySession =>
+        d.sessionId === sessionId ? { ...d, mediaUris: done.uris, mediaTypes: done.types } : d;
+      setDays(prev => prev.map(dayUpdater));
+      setSelectedDay(prev => prev?.sessionId === sessionId ? dayUpdater(prev) : prev);
     }
   }
 
