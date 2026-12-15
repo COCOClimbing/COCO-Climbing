@@ -26,6 +26,18 @@ export class VideoTooLargeError extends Error {
   }
 }
 
+// What went wrong compressing a clip, for error reporting. `compress`: the
+// compressor threw on a preset; `output`: it gave no usable file, or one still
+// over the limit; `too_large`: no preset worked and the original is too big
+// (or unreadable) to send, so the clip can't upload.
+export type CompressionFailure = {
+  stage: 'compress' | 'output' | 'too_large';
+  preset?: CompressOptions;
+  error?: unknown;
+  sourceBytes: number | null;
+  outputBytes?: number | null;
+};
+
 // The file to upload for a clip: the first preset that compresses to a file
 // under the limit, else the original only if it is itself under the limit.
 // Throws VideoTooLargeError otherwise (the clip stays local and is retried).
@@ -34,22 +46,33 @@ export async function videoFileForUpload(
   deps: {
     compress: (uri: string, options: CompressOptions) => Promise<string>;
     fileSize: (uri: string) => Promise<number | null>;
+    report?: (failure: CompressionFailure) => void;
   },
   presets: CompressOptions[] = VIDEO_PRESETS,
 ): Promise<string> {
+  let source: number | null | undefined; // read once, only when needed
+  const sourceBytes = async () => (source === undefined ? (source = await deps.fileSize(uri)) : source);
+  const report = async (f: Omit<CompressionFailure, 'sourceBytes'>) => {
+    if (!deps.report) return;
+    try { deps.report({ ...f, sourceBytes: await sourceBytes() }); } catch { /* never block the upload */ }
+  };
+
   for (const preset of presets) {
     let out: string;
     try {
       out = await deps.compress(uri, preset);
-    } catch {
+    } catch (error) {
+      await report({ stage: 'compress', preset, error });
       continue; // try the next, lighter preset
     }
     const size = await deps.fileSize(out);
     if (size != null && size > 0 && size <= MAX_UPLOAD_BYTES) return out;
     // Unknown, empty or still too big: try the next preset
+    await report({ stage: 'output', preset, outputBytes: size });
   }
-  const original = await deps.fileSize(uri);
+  const original = await sourceBytes();
   if (original != null && original > 0 && original <= MAX_UPLOAD_BYTES) return uri;
+  await report({ stage: 'too_large' });
   throw new VideoTooLargeError(original);
 }
 

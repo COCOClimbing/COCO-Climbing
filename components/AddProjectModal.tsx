@@ -15,7 +15,7 @@ import { Pill, Divider, HoldColorDot } from './UI';
 import GradePicker from './GradePicker';
 import MediaThumb from './MediaThumb';
 import { removeMediaPrompt } from '../utils/media';
-import { PICKER_OPTIONS, dropLongVideos, assetType } from '../utils/mediaUpload';
+import { PICKER_OPTIONS, dropLongVideos, assetType, pickFromLibrary } from '../utils/mediaUpload';
 
 interface Props {
   visible: boolean;
@@ -116,7 +116,7 @@ export default function AddProjectModal({ visible, onClose, onSaved, existingPro
   async function pickPhoto() {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (status !== 'granted') { Alert.alert('Permission needed', 'Please allow access to your photo library in Settings.'); return; }
-    const result = await ImagePicker.launchImageLibraryAsync({ ...PICKER_OPTIONS, allowsMultipleSelection: true });
+    const result = await pickFromLibrary();
     if (!result.canceled && result.assets.length > 0) {
       const assets = dropLongVideos(result.assets);
       setMediaItems(prev => [...prev, ...assets.map(a => ({ uri: a.uri, type: assetType(a) }))]);

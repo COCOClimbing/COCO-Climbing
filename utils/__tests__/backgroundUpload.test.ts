@@ -18,6 +18,7 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
 }));
 jest.mock('react-native-compressor', () => ({ Image: {}, Video: { activateBackgroundTask: jest.fn(async () => 1), deactivateBackgroundTask: jest.fn(async () => {}) } }));
 jest.mock('expo-image-picker', () => ({}));
+jest.mock('@sentry/react-native', () => ({ captureMessage: jest.fn(), captureException: jest.fn() }));
 
 const mockFgTask = { uploadAsync: jest.fn(), cancelAsync: jest.fn(async () => {}) };
 const mockBgUpload = jest.fn();

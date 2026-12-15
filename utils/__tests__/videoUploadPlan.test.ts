@@ -67,3 +67,38 @@ describe('finishedUploadAccepted', () => {
     expect(finishedUploadAccepted(started, 200, null)).toBe(false);
   });
 });
+
+describe('videoFileForUpload failure reports', () => {
+  it('reports nothing when the first preset works', async () => {
+    const report = jest.fn();
+    const d = deps({ results: ['file:///c1.mp4'], sizes: { 'file:///c1.mp4': 12 * MB } });
+    await videoFileForUpload('file:///orig.mov', { ...d, report });
+    expect(report).not.toHaveBeenCalled();
+  });
+
+  it('reports a compressor error with the preset and source size', async () => {
+    const report = jest.fn();
+    const err = new Error('out of memory');
+    const d = deps({ results: [err, 'file:///c2.mp4'], sizes: { 'file:///c2.mp4': 8 * MB, 'file:///orig.mov': 420 * MB } });
+    await expect(videoFileForUpload('file:///orig.mov', { ...d, report })).resolves.toBe('file:///c2.mp4');
+    expect(report).toHaveBeenCalledTimes(1);
+    expect(report).toHaveBeenCalledWith({ stage: 'compress', preset: VIDEO_PRESETS[0], error: err, sourceBytes: 420 * MB });
+  });
+
+  it('reports output still over the limit, then the clip that cannot upload', async () => {
+    const report = jest.fn();
+    const d = deps({
+      results: ['file:///big1.mp4', new Error('failed')],
+      sizes: { 'file:///big1.mp4': MAX_UPLOAD_BYTES + 1, 'file:///orig.mov': 400 * MB },
+    });
+    await expect(videoFileForUpload('file:///orig.mov', { ...d, report })).rejects.toBeInstanceOf(VideoTooLargeError);
+    expect(report.mock.calls.map(c => c[0].stage)).toEqual(['output', 'compress', 'too_large']);
+    expect(report.mock.calls[0][0]).toMatchObject({ outputBytes: MAX_UPLOAD_BYTES + 1, sourceBytes: 400 * MB });
+  });
+
+  it('keeps going when the reporter throws', async () => {
+    const report = jest.fn(() => { throw new Error('sentry down'); });
+    const d = deps({ results: [new Error('x'), 'file:///c2.mp4'], sizes: { 'file:///c2.mp4': 8 * MB } });
+    await expect(videoFileForUpload('file:///orig.mov', { ...d, report })).resolves.toBe('file:///c2.mp4');
+  });
+});

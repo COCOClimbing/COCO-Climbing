@@ -22,7 +22,7 @@ import {
   saveLastOutcome, getLastOutcome,
   saveLastEnvironment, getLastEnvironment,
 } from '../utils/storage';
-import { dropLongVideos, assetType, uploadExt, compressAndUpload, PICKER_OPTIONS } from '../utils/mediaUpload';
+import { dropLongVideos, assetType, uploadExt, compressAndUpload, PICKER_OPTIONS, pickFromLibrary } from '../utils/mediaUpload';
 import { clipUploadPath } from '../utils/mediaRetry';
 import { videosLeftInSession, sourceMenuMessage, keepVideosWithinLimit } from '../utils/videoLimit';
 import MediaThumb from './MediaThumb';
@@ -353,7 +353,7 @@ export default function LogClimbModal({ visible, onClose, onSaved, existingClimb
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (status !== 'granted') { Alert.alert('Permission needed', 'Please allow access to your photo library in Settings.'); return; }
     const videosLeft = await climbVideosLeft();
-    const result = await ImagePicker.launchImageLibraryAsync({ ...PICKER_OPTIONS, allowsMultipleSelection: true });
+    const result = await pickFromLibrary();
     if (!result.canceled && result.assets.length > 0) {
       const assets = keepVideosWithinLimit(dropLongVideos(result.assets), videosLeft);
       setMediaItems(prev => [...prev, ...assets.map(a => ({ uri: a.uri, type: assetType(a) }))]);

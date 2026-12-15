@@ -36,7 +36,7 @@ import { useNav } from '../utils/NavigationContext';
 import { syncSessionToCloud, deleteR2MediaUrls } from '../utils/cloudSync';
 import { TabSwipeGuard } from '../utils/useTabSwipe';
 import MediaThumb from '../components/MediaThumb';
-import { compressAndUpload, dropLongVideos, assetType, localExt, uploadExt, PICKER_OPTIONS } from '../utils/mediaUpload';
+import { compressAndUpload, dropLongVideos, assetType, localExt, uploadExt, PICKER_OPTIONS, pickFromLibrary } from '../utils/mediaUpload';
 import { clipUploadPath, applyUploadedMedia } from '../utils/mediaRetry';
 import { videosLeftInSession, sourceMenuMessage, keepVideosWithinLimit } from '../utils/videoLimit';
 import { DaySession, sessionStats, mergeClimbs, sessionTimeOfDay, formatSessionLabel, TRAINING_KIND_LABEL, trainingKind } from '../utils/sessionHelpers';
@@ -608,7 +608,7 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
     const options = PICKER_OPTIONS;
     const result = source === 'camera'
       ? await ImagePicker.launchCameraAsync(options)
-      : await ImagePicker.launchImageLibraryAsync({ ...options, allowsMultipleSelection: true });
+      : await pickFromLibrary();
     if (result.canceled || !result.assets?.length) return;
     const assets = keepVideosWithinLimit(dropLongVideos(result.assets), videosLeft);
     if (!assets.length) return;
@@ -699,7 +699,7 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
     const options = PICKER_OPTIONS;
     const result = source === 'camera'
       ? await ImagePicker.launchCameraAsync(options)
-      : await ImagePicker.launchImageLibraryAsync({ ...options, allowsMultipleSelection: true });
+      : await pickFromLibrary();
     if (result.canceled || !result.assets?.length) return;
     const assets = keepVideosWithinLimit(dropLongVideos(result.assets), videosLeft);
     if (!assets.length) return;

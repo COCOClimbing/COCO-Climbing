@@ -4,7 +4,8 @@ import { Alert, AppState, Image } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as FileSystem from 'expo-file-system/legacy';
 import { withTimeout, VIDEO_UPLOAD_TIMEOUT_MS, PHOTO_UPLOAD_TIMEOUT_MS } from './mediaRetry';
-import { videoFileForUpload, finishedUploadAccepted } from './videoUploadPlan';
+import { videoFileForUpload, finishedUploadAccepted, CompressionFailure } from './videoUploadPlan';
+import * as Sentry from '@sentry/react-native';
 
 // ─── Picking photos and videos ───────────────────────────────────────────────
 
@@ -17,6 +18,28 @@ export const PICKER_OPTIONS = {
   quality: 0.85,
   videoMaxDuration: MAX_VIDEO_SECONDS,
 };
+
+// Photo library picker (several at once). On iOS, picked videos come back
+// already converted to 720p H.264 .mp4 by Apple's own exporter, in the picker.
+// Our compressor failed on 4K/60fps/HDR/HEVC originals (350-500 MB: memory,
+// time, HDR colour), so those clips never uploaded; now it only ever shrinks
+// a small 720p file. Photos are unaffected; Android ignores the option. The
+// camera keeps its default: it records at most 1080p, which compresses fine,
+// and its only 720p setting (iFrame) makes files several times bigger.
+export async function pickFromLibrary(): Promise<ImagePicker.ImagePickerResult> {
+  try {
+    return await ImagePicker.launchImageLibraryAsync({
+      ...PICKER_OPTIONS,
+      allowsMultipleSelection: true,
+      videoExportPreset: ImagePicker.VideoExportPreset.H264_1280x720,
+    });
+  } catch (e) {
+    // The conversion failed (or the picker did): the whole pick throws
+    Sentry.captureException(e, { tags: { area: 'media_pick' } });
+    Alert.alert("Couldn't add that", 'It couldn\'t be prepared for upload. Try trimming the video in Photos, or choose another.');
+    return { canceled: true, assets: null };
+  }
+}
 
 export function assetType(asset: ImagePicker.ImagePickerAsset): 'photo' | 'video' {
   return asset.type === 'video' ? 'video' : 'photo';
@@ -75,6 +98,29 @@ async function fileSize(uri: string): Promise<number | null> {
   }
 }
 
+// Sends a video compression failure to Sentry, once per clip and stage per
+// app run (the retry timer and foreground retries try the same clip again
+// and again). Size, file type and preset show which clips still fail.
+const reportedFailures = new Set<string>();
+function reportCompressionFailure(uri: string, f: CompressionFailure): void {
+  const key = `${uri}|${f.stage}|${f.preset?.maxSize ?? ''}`;
+  if (reportedFailures.has(key)) return;
+  reportedFailures.add(key);
+  const mb = (b: number | null | undefined) => (b == null ? null : Math.round((b / 1048576) * 10) / 10);
+  const ext = uri.match(/\.([a-z0-9]+)$/i)?.[1]?.toLowerCase() ?? 'unknown';
+  const context = {
+    level: (f.stage === 'too_large' ? 'error' : 'warning') as 'error' | 'warning',
+    tags: { area: 'video_compression', stage: f.stage, source_ext: ext },
+    extra: {
+      sourceMB: mb(f.sourceBytes),
+      outputMB: mb(f.outputBytes),
+      preset: f.preset ? `${f.preset.maxSize ?? 'auto'}px @ ${f.preset.bitrate ?? 'auto'}bps` : null,
+      error: f.error instanceof Error ? f.error.message : f.error == null ? null : String(f.error),
+    },
+  };
+  Sentry.captureMessage(`Video compression: ${f.stage}`, context);
+}
+
 // Shrinks a photo to the same size the log-climb and session screens upload
 // (1080px, 60% quality), and a video to about 720p — a 30s clip comes out
 // around 5-10 MB instead of 30+. Full-size media is several MB and loads
@@ -83,7 +129,11 @@ async function fileSize(uri: string): Promise<number | null> {
 // upload limit (see utils/videoUploadPlan — 4K originals got a 413 forever).
 export async function shrinkPhotoForUpload(uri: string, type: 'photo' | 'video'): Promise<string> {
   if (type === 'video') {
-    return videoFileForUpload(uri, { compress: (u, o) => CompressorVideo.compress(u, o), fileSize });
+    return videoFileForUpload(uri, {
+      compress: (u, o) => CompressorVideo.compress(u, o),
+      fileSize,
+      report: f => reportCompressionFailure(uri, f),
+    });
   }
   if (!(await canOpenImage(uri))) return uri;
   try {
