@@ -42,7 +42,7 @@ import GradeChart, { GradePoint } from '../components/GradeChart';
 import { Ionicons } from '@expo/vector-icons';
 import { getAllSessions, getAllClimbs, getActiveSessionId, getPreferredDisplayGrades, setFeedRefreshCallback } from '../utils/storage';
 import { isDeadMediaUrl } from '../utils/cloudSync';
-import { DaySession, isTrainingClimb, trainingKind, TRAINING_KIND_LABEL, defaultSessionTitle, climbCount, sessionStartTime } from '../utils/sessionHelpers';
+import { DaySession, isTrainingClimb, trainingKind, TRAINING_KIND_LABEL, defaultSessionTitle, climbCount, sessionStartTime, orderClimbs } from '../utils/sessionHelpers';
 import ClimbCard from '../components/ClimbCard';
 import ClimbDetailModal from '../components/ClimbDetailModal';
 import SwipeableComment from '../components/SwipeableComment';
@@ -455,7 +455,7 @@ function FriendDetailView({
           .map(s => ({
             date: s.date,
             sessionId: s.id,
-            climbs: allClimbs.filter(c => c.sessionId === s.id),
+            climbs: orderClimbs(allClimbs.filter(c => c.sessionId === s.id), s.climbOrder),
             startedAt: s.startedAt ?? '',
             lastClimbAt: s.lastClimbAt,
             title: s.title,
