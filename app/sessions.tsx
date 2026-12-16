@@ -274,6 +274,7 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
         date: s.date,
         sessionId: s.id,
         climbs: orderClimbs(allClimbs.filter(c => c.sessionId === s.id), s.climbOrder),
+        climbOrder: s.climbOrder,
         startedAt: s.startedAt ?? '',
         lastClimbAt: s.lastClimbAt,
         title: s.title,
@@ -444,7 +445,7 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
     if (!day) return;
     const order = climbOrderFromDisplayed(displayed, day.climbs);
     const updater = (d: DaySession): DaySession =>
-      d.sessionId === sessionId ? { ...d, climbs: orderClimbs(d.climbs, order) } : d;
+      d.sessionId === sessionId ? { ...d, climbs: orderClimbs(d.climbs, order), climbOrder: order } : d;
     setDays(prev => prev.map(updater));
     setSelectedDay(prev => prev ? updater(prev) : null);
     await saveClimbOrder(sessionId, order);
@@ -454,6 +455,15 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
   // A prop, not setNativeProps: the page must stop scrolling before the finger
   // moves, or iOS hands the drag to the scroll view and cancels the pick-up.
   const [climbDragging, setClimbDragging] = useState(false);
+  // Lets a held climb scroll the page when it's dragged near the top or bottom
+  const detailContentH = useRef(0);
+  const detailViewH = useRef(0);
+  const climbAutoScroll = {
+    scrollTo: (y: number) => detailScrollRef.current?.scrollTo({ y, animated: false }),
+    metrics: () => ({ offset: detailScrollY.current, contentH: detailContentH.current, viewH: detailViewH.current }),
+    topInset: detailTopInset,
+    bottomInset: tabBarSpace,
+  };
   const lockDetailScroll = () => setClimbDragging(true);
   const unlockDetailScroll = () => setClimbDragging(false);
 
@@ -1048,6 +1058,8 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
         <ScrollView
           ref={detailScrollRef}
           scrollEnabled={!climbDragging}
+          onContentSizeChange={(_, h) => { detailContentH.current = h; }}
+          onLayout={e => { detailViewH.current = e.nativeEvent.layout.height; }}
           contentContainerStyle={[styles.detailContent, { paddingTop: detailTopInset, paddingBottom: tabBarSpace }]}
           onScroll={e => { detailScrollY.current = e.nativeEvent.contentOffset.y; }}
           scrollEventThrottle={16}
@@ -1105,7 +1117,7 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
 
 
             <SessionStatsBlock day={activeSession} />
-            <SessionGradeChart climbs={activeSession.climbs} />
+            <SessionGradeChart climbs={activeSession.climbs} listOrder={!!activeSession.climbOrder?.length} />
           </View>
 
           {/* Preset placeholders: tap to log, swipe to skip */}
@@ -1149,6 +1161,7 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
               onReorder={next => handleReorderClimbs(activeSession.sessionId, next)}
               onDragStart={lockDetailScroll}
               onDragEnd={unlockDetailScroll}
+              autoScroll={climbAutoScroll}
               renderItem={(c, drag) => (
               <SwipeToDelete
                 disabled={drag.active}
@@ -1337,6 +1350,8 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
         <ScrollView
           ref={detailScrollRef}
           scrollEnabled={!climbDragging}
+          onContentSizeChange={(_, h) => { detailContentH.current = h; }}
+          onLayout={e => { detailViewH.current = e.nativeEvent.layout.height; }}
           contentContainerStyle={[styles.detailContent, { paddingTop: detailTopInset, paddingBottom: tabBarSpace }]}
           keyboardShouldPersistTaps="never"
           onScroll={e => { detailScrollY.current = e.nativeEvent.contentOffset.y; }}
@@ -1389,7 +1404,7 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
 
 
             <SessionStatsBlock day={day} />
-            <SessionGradeChart climbs={day.climbs} />
+            <SessionGradeChart climbs={day.climbs} listOrder={!!day.climbOrder?.length} />
           </View>
 
           <SessionAwards badges={badgesBySession[day.sessionId]} trophies={trophiesBySession[day.sessionId]} colors={colors} style={{ marginBottom: SPACING.md }} />
@@ -1404,6 +1419,7 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
               onReorder={next => handleReorderClimbs(day.sessionId, next)}
               onDragStart={lockDetailScroll}
               onDragEnd={unlockDetailScroll}
+              autoScroll={climbAutoScroll}
               renderItem={(c, drag) => (
               <SwipeToDelete
                 disabled={drag.active}

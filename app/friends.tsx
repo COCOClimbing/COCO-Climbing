@@ -73,7 +73,7 @@ import {
   acceptFriendRequest,
   declineFriendRequest,
   removeFriend,
-  getFriendRecentClimbs,
+  getFriendRecentClimbs, getSessionClimbOrder,
   getFriendsRecentClimbsBatch,
   getFriendsRecentSessionsBatch,
   getFriendAllClimbs,
@@ -1249,7 +1249,9 @@ export default function FriendsScreen() {
   }, [tabResetCount['friends']]);
 
   // Session detail full-screen view
-  const [viewingSession, setViewingSession] = useState<{ entry: SessionSummary; climbs: any[] } | null>(null);
+  // Sessions whose climbs were rearranged, so their graph follows the list (kept with sessionClimbsMap's cache)
+  const orderedSessionKeys = useRef(new Set<string>());
+  const [viewingSession, setViewingSession] = useState<{ entry: SessionSummary; climbs: any[]; listOrder?: boolean } | null>(null);
 
   // Likes & comments
   const [likesMap, setLikesMap] = useState<Record<string, SessionLike[]>>({});
@@ -1947,14 +1949,20 @@ export default function FriendsScreen() {
       setLoadingClimbsFor(sessionKey);
       try {
         let mapped: any[];
+        let order: string[] | null = null;
         if (entry.friend.id === user?.id) {
           // Own session — load from local storage by sessionId
-          const localClimbs = await getAllClimbs();
+          const [localClimbs, localSessions] = await Promise.all([getAllClimbs(), getAllSessions()]);
+          order = (entry.sessionId && localSessions.find(s => s.id === entry.sessionId)?.climbOrder) || null;
           mapped = entry.sessionId
             ? localClimbs.filter(c => c.sessionId === entry.sessionId)
             : localClimbs.filter(c => (c.date ?? '').slice(0, 10) === entry.sessionDate);
         } else {
-          const climbs = await getFriendRecentClimbs(entry.friend.id, daysLoaded);
+          const [climbs, savedOrder] = await Promise.all([
+            getFriendRecentClimbs(entry.friend.id, daysLoaded),
+            entry.sessionId ? getSessionClimbOrder(entry.sessionId).catch(() => null) : Promise.resolve(null),
+          ]);
+          order = savedOrder;
           const normDate = (d: string) => (d ?? '').slice(0, 10);
           // Prefer session_id match over date match — date filtering breaks when climb
           // timestamps cross a UTC date boundary vs the session's local date.
@@ -1987,7 +1995,10 @@ export default function FriendsScreen() {
             projectName: c.project_name,
           }));
         }
-                setSessionClimbsMap(prev => ({ ...prev, [sessionKey]: mapped }));
+        // In the order the owner arranged them, when they have
+        mapped = orderClimbs(mapped, order);
+        if (order?.length) orderedSessionKeys.current.add(sessionKey); else orderedSessionKeys.current.delete(sessionKey);
+        setSessionClimbsMap(prev => ({ ...prev, [sessionKey]: mapped }));
       } catch {
         setSessionClimbsMap(prev => ({ ...prev, [sessionKey]: [] }));
       }
@@ -2004,14 +2015,21 @@ export default function FriendsScreen() {
       setLoadingClimbsFor(sessionKey);
       try {
         let mapped: any[];
+        let order: string[] | null = null;
         if (entry.friend.id === user?.id) {
-          const localClimbs = await getAllClimbs();
+          const [localClimbs, localSessions] = await Promise.all([getAllClimbs(), getAllSessions()]);
+          order = (entry.sessionId && localSessions.find(s => s.id === entry.sessionId)?.climbOrder) || null;
           mapped = entry.sessionId
             ? localClimbs.filter(c => c.sessionId === entry.sessionId)
             : localClimbs.filter(c => (c.date ?? '').slice(0, 10) === entry.sessionDate);
         } else {
-          // Far enough back to reach this post, even if it's older than the feed
-          const fetched = await getFriendRecentClimbs(entry.friend.id, Math.max(daysLoaded, daysSinceSession(entry.sessionDate)));
+          // Far enough back to reach this post, even if it's older than the feed.
+          // Plus the order the owner arranged the climbs in, if they did.
+          const [fetched, savedOrder] = await Promise.all([
+            getFriendRecentClimbs(entry.friend.id, Math.max(daysLoaded, daysSinceSession(entry.sessionDate))),
+            entry.sessionId ? getSessionClimbOrder(entry.sessionId).catch(() => null) : Promise.resolve(null),
+          ]);
+          order = savedOrder;
           const normDate = (d: string) => (d ?? '').slice(0, 10);
           mapped = fetched
             .filter((c: any) => entry.sessionId ? c.session_id === entry.sessionId : normDate(c.date) === normDate(entry.sessionDate))
@@ -2027,6 +2045,8 @@ export default function FriendsScreen() {
               projectId: c.project_id, projectName: c.project_name,
             }));
         }
+        mapped = orderClimbs(mapped, order);
+        if (order?.length) orderedSessionKeys.current.add(sessionKey); else orderedSessionKeys.current.delete(sessionKey);
         setSessionClimbsMap(prev => ({ ...prev, [sessionKey]: mapped }));
         climbs = mapped;
       } catch {
@@ -2034,7 +2054,7 @@ export default function FriendsScreen() {
       }
       setLoadingClimbsFor(null);
     }
-    setViewingSession({ entry, climbs });
+    setViewingSession({ entry, climbs, listOrder: orderedSessionKeys.current.has(sessionKey) });
   }
 
   async function loadLikesAndComments(sessionKey: string, sessionId: string) {
@@ -2602,7 +2622,7 @@ export default function FriendsScreen() {
         <ScrollView ref={sessionDetailScrollRef} contentContainerStyle={[styles.detailContent, { paddingTop: detailTopInset, paddingBottom: tabBarSpace }]}>
           {renderPostTop(entry, true, climbs)}
           <SessionBreakdown climbs={climbs} />
-          <SessionGradeChart climbs={climbs} background={colors.bg} />
+          <SessionGradeChart climbs={climbs} background={colors.bg} listOrder={viewingSession.listOrder} />
           {entry.sessionId && feedAch[entry.sessionId] ? (
             <SessionAwards badges={feedAch[entry.sessionId].badges} trophies={feedAch[entry.sessionId].trophies} colors={colors} style={{ marginTop: SPACING.md }} />
           ) : null}

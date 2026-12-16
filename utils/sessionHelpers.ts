@@ -7,6 +7,7 @@ export interface DaySession {
   date: string;
   sessionId: string;
   climbs: Climb[];
+  climbOrder?: string[];  // set once the climbs have been rearranged (climbs is already in this order)
   startedAt: string;
   lastClimbAt?: string;
   title?: string;

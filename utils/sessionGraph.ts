@@ -1,8 +1,8 @@
 import { CLIMB_TYPES, GRADE_DIFFICULTY } from './theme';
 import { Discipline, gradeDiscipline } from './gradeUtils';
 
-// Data for the session grade graph: every climb in the order it was logged,
-// placed at its grade. Sends/flashes are filled dots, attempts open circles.
+// Data for the session grade graph: every climb in the order it was logged
+// (or the order the climber arranged it in), placed at its grade. Sends/flashes are filled dots, attempts open circles.
 
 type GraphClimb = {
   type: string;
@@ -38,12 +38,19 @@ function climbDiscipline(c: GraphClimb): Discipline {
 // types share YDS/French/British), the one with more climbs first. Training
 // entries have no grade and are left out; disciplines with nothing placeable
 // on the ladder get no graph.
-export function sessionGraphs(climbs: GraphClimb[]): SessionGraph[] {
-  const ordered = climbs
-    .map((c, i) => ({ c, i }))
-    .filter(({ c }) => !TRAINING_TYPES.has(c.type))
-    .sort((a, b) => (a.c.date ?? '').localeCompare(b.c.date ?? '') || a.i - b.i)
-    .map(({ c }) => c);
+//
+// listOrder: the climbs were rearranged, so follow the list instead of the
+// clock. The list shows the latest climb on top, so the graph reads it bottom
+// to top: an unrearranged session looks the same either way, and a climb
+// dragged up moves right, later in the session.
+export function sessionGraphs(climbs: GraphClimb[], opts?: { listOrder?: boolean }): SessionGraph[] {
+  const ordered = opts?.listOrder
+    ? [...climbs].reverse().filter(c => !TRAINING_TYPES.has(c.type))
+    : climbs
+      .map((c, i) => ({ c, i }))
+      .filter(({ c }) => !TRAINING_TYPES.has(c.type))
+      .sort((a, b) => (a.c.date ?? '').localeCompare(b.c.date ?? '') || a.i - b.i)
+      .map(({ c }) => c);
 
   const groups: Partial<Record<Discipline, GraphClimb[]>> = {};
   ordered.forEach(c => { (groups[climbDiscipline(c)] ??= []).push(c); });
