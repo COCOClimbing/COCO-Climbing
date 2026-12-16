@@ -442,6 +442,9 @@ export async function syncSessionToCloud(sessionArg: Session, userId: string): P
       : {}),
     started_at: session.startedAt ?? null,
     ended_at: session.endedAt ?? null,
+    // Only sent once the climbs have been rearranged, so sessions keep syncing
+    // even before supabase_session_climb_order.sql has been run.
+    ...(session.climbOrder?.length ? { climb_order: session.climbOrder } : {}),
   }, { onConflict: 'id' });
 
   // Notify newly tagged friends only after session has ended
@@ -605,6 +608,7 @@ export function rowToSession(row: any): Session {
     startedAt: row.started_at ?? undefined,
     endedAt: row.ended_at ?? undefined,
     lastClimbAt: row.last_climb_at ?? undefined,
+    climbOrder: row.climb_order ?? undefined,
     friends: row.friends ?? undefined,
     mediaUris: row.media_uris ?? undefined,
     mediaTypes: row.media_types ?? undefined,

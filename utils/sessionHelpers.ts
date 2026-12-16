@@ -51,6 +51,34 @@ export function sessionStats(day: DaySession) {
   return { sends, hardest, projecting, gradedCount, training };
 }
 
+// A session's climbs in the order the user arranged them. Climbs missing from the
+// saved order (logged after the last rearrange) keep their usual spot at the top,
+// newest first, so a new climb still appears where it always has.
+export function orderClimbs<T extends { id: string }>(climbs: T[], order?: string[] | null): T[] {
+  if (!order?.length) return climbs;
+  const pos = new Map(order.map((id, i) => [id, i]));
+  const unordered = climbs.filter(c => !pos.has(c.id));
+  const ordered = climbs.filter(c => pos.has(c.id)).sort((a, b) => pos.get(a.id)! - pos.get(b.id)!);
+  return [...unordered, ...ordered];
+}
+
+// The order to save after rearranging the list shown on screen. A past session
+// shows a project's attempts as one merged row (mergeClimbs), so the climbs that
+// row stands for are kept right after it.
+export function climbOrderFromDisplayed(displayed: Climb[], all: Climb[]): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  const push = (id: string) => { if (!seen.has(id)) { seen.add(id); out.push(id); } };
+  for (const d of displayed) {
+    push(d.id);
+    if (d.projectId && d.outcome === 'attempt') {
+      for (const c of all) if (c.projectId === d.projectId && c.outcome === 'attempt') push(c.id);
+    }
+  }
+  for (const c of all) push(c.id);
+  return out;
+}
+
 export function mergeClimbs(climbs: Climb[]): Climb[] {
   const groups: Record<string, { total: number; notes: string[]; rep: Climb }> = {};
   const result: Climb[] = [];
