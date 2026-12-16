@@ -6,7 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import ShakaIcon from './ShakaIcon';
 import { FONTS, SPACING, Climb, CLIMB_TYPES } from '../utils/theme';
 import ClimbCard from './ClimbCard';
-import { defaultSessionTitle, trainingKind } from '../utils/sessionHelpers';
+import { defaultSessionTitle, trainingKind, orderClimbs } from '../utils/sessionHelpers';
 import ClimbDetailModal from './ClimbDetailModal';
 import SwipeableComment from './SwipeableComment';
 import DiscussionScreen from './DiscussionScreen';
@@ -19,7 +19,7 @@ import { format } from 'date-fns';
 import {
   getSessionLikes, getSessionComments, getCommentLikes,
   addSessionComment, deleteSessionComment, likeComment, unlikeComment,
-  likeSession, unlikeSession, getFriendRecentClimbs,
+  likeSession, unlikeSession, getFriendRecentClimbs, getSessionClimbOrder,
   SessionLike, SessionComment, SessionSummary,
 } from '../utils/friendsApi';
 import { sendLikeNotification, sendCommentNotification, sendCommentLikeNotification, sendMentionNotifications } from '../utils/notifications';
@@ -157,12 +157,16 @@ export default function ActivityCard({
     // previous list on screen meanwhile rather than flashing "Loading…"
     if (expandedClimbs === null) setLoadingClimbs(true);
     try {
-      const fetched = await getFriendRecentClimbs(entry.friend.id, daysBack);
+      // Climbs in the order the owner arranged them, when they have
+      const [fetched, order] = await Promise.all([
+        getFriendRecentClimbs(entry.friend.id, daysBack),
+        entry.sessionId ? getSessionClimbOrder(entry.sessionId).catch(() => null) : Promise.resolve(null),
+      ]);
       const normDate = (d: string) => (d ?? '').slice(0, 10);
       const mapped = fetched
         .filter((c: any) => entry.sessionId ? c.session_id === entry.sessionId : normDate(c.date) === normDate(entry.sessionDate))
         .map(mapToClimb);
-      setExpandedClimbs(mapped);
+      setExpandedClimbs(orderClimbs(mapped, order));
     } catch {
       setExpandedClimbs([]);
     }

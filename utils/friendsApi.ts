@@ -453,6 +453,12 @@ export async function getFriendRecentClimbs(friendId: string, daysBack: number):
   return data ?? [];
 }
 
+// The order the owner dragged a session's climbs into (null = logged order)
+export async function getSessionClimbOrder(sessionId: string): Promise<string[] | null> {
+  const { data } = await supabase.from('sessions').select('climb_order').eq('id', sessionId).maybeSingle();
+  return (data as any)?.climb_order ?? null;
+}
+
 // Sessions auto-end 1.5 hours after the last climb. The owner's phone only
 // applies that the next time the app opens, so viewers apply it themselves:
 // a session counts as finished once it's ended, or once it's been idle that long.
