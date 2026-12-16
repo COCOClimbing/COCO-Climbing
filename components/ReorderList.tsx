@@ -96,8 +96,18 @@ export default function ReorderList<T>({ items: propItems, keyOf, renderItem, on
     frame.current = null;
   }
 
-  // How far the row has moved in the list: finger travel plus page scroll
-  const moved = () => lastDy.current + scrolled.current;
+  // How far the row has moved in the list: finger travel plus page scroll,
+  // kept inside the list so it can't be pulled up over what sits above it
+  // (the graph) or down past what follows it (Load preset)
+  const moved = () => {
+    const d = lastDy.current + scrolled.current;
+    const ks = keys();
+    const me = layout.current.get(dragKeyRef.current ?? '');
+    const first = layout.current.get(ks[0]);
+    const last = layout.current.get(ks[ks.length - 1]);
+    if (!me || !first || !last) return d;
+    return Math.max(first.y - me.y, Math.min(last.y + last.h - (me.y + me.h), d));
+  };
 
   function track() {
     const t = targetFor(moved());
@@ -175,20 +185,25 @@ export default function ReorderList<T>({ items: propItems, keyOf, renderItem, on
     }, 60);
   }
 
-  // Where the dragged row would land, given how far it has moved
+  // Where the dragged row would land, given how far it has moved. It passes a
+  // neighbour once its leading edge (top going up, bottom going down) crosses
+  // that row's middle, so the first and last spots are easy to reach: half a
+  // card past the end row is enough, not a whole card.
   function targetFor(dy: number): number {
     const ks = keys();
     const from = ks.indexOf(dragKeyRef.current!);
     const me = layout.current.get(dragKeyRef.current!);
     if (from < 0 || !me) return from;
-    const center = me.y + me.h / 2 + dy;
-    let idx = 0;
-    ks.forEach((k, i) => {
-      if (i === from) return;
-      const r = layout.current.get(k);
-      if (r && r.y + r.h / 2 < center) idx++;
-    });
-    return idx;
+    const top = me.y + dy;
+    const bottom = me.y + me.h + dy;
+    const mid = (k: string) => { const r = layout.current.get(k); return r ? r.y + r.h / 2 : null; };
+    let to = from;
+    if (dy < 0) {
+      for (let i = from - 1; i >= 0; i--) { const m = mid(ks[i]); if (m != null && top < m) to = i; else break; }
+    } else if (dy > 0) {
+      for (let i = from + 1; i < ks.length; i++) { const m = mid(ks[i]); if (m != null && bottom > m) to = i; else break; }
+    }
+    return to;
   }
 
   function applyShifts(from: number, to: number) {
