@@ -11,6 +11,9 @@ import { Ionicons } from '@expo/vector-icons';
 interface Props {
   climb: Climb;
   onPress?: () => void;
+  // Long-press to pick the card up and drag it (see ReorderList)
+  onLongPress?: () => void;
+  onPressOut?: () => void;
   compact?: boolean;
   onIncrementAttempts?: () => void;
   // Show "View routine ›" under a lift/hangboard routine preview. Only pass this
@@ -26,7 +29,7 @@ interface Props {
   extraMedia?: string[];
 }
 
-export default function ClimbCard({ climb, onPress, compact, onIncrementAttempts, showRoutineLink, expandRoutine, onEdit, extraMedia }: Props) {
+export default function ClimbCard({ climb, onPress, onLongPress, onPressOut, compact, onIncrementAttempts, showRoutineLink, expandRoutine, onEdit, extraMedia }: Props) {
   const { colors } = useTheme();
   const typeInfo = CLIMB_TYPES.find(t => t.id === climb.type);
   const dateStr = format(parseISO(climb.date), compact ? 'MMM d' : 'EEE, MMM d · h:mm a');
@@ -38,6 +41,9 @@ export default function ClimbCard({ climb, onPress, compact, onIncrementAttempts
   return (
     <TouchableOpacity
       onPress={onPress}
+      onLongPress={onLongPress}
+      onPressOut={onPressOut}
+      delayLongPress={300}
       activeOpacity={0.75}
       style={[
         styles.card,

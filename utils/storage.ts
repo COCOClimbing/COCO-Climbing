@@ -373,6 +373,13 @@ export async function saveSession(session: Session): Promise<void> {
   }
 }
 
+// Saves the order the user dragged a session's climbs into (and syncs it).
+export async function saveClimbOrder(sessionId: string, climbIds: string[]): Promise<void> {
+  const session = (await getAllSessions()).find(s => s.id === sessionId);
+  if (!session) return;
+  await saveSession({ ...session, climbOrder: climbIds });
+}
+
 // Creates a brand-new session right now (uses current timestamp for date + startedAt).
 export async function createNewSession(environment: string = 'indoor', location?: string): Promise<string> {
   const now = new Date();

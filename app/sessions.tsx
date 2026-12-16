@@ -20,8 +20,9 @@ import {
   getOrCreateSessionForDate, createNewSession, saveSession, saveClimb,
   getTodayISO, setActiveSessionId, getActiveSessionId, endSession,
   setSessionsRefreshCallback, setSessionsScrollTopCallback, cleanupEmptySessions, restoreActiveSession, isInitialSyncSettled,
-  triggerFeedRefresh, triggerStatsRefresh, triggerProjectsRefresh,
+  triggerFeedRefresh, triggerStatsRefresh, triggerProjectsRefresh, saveClimbOrder,
 } from '../utils/storage';
+import ReorderList from '../components/ReorderList';
 import FriendPicker from '../components/FriendPicker';
 import ClimbCard from '../components/ClimbCard';
 import ClimbDetailModal from '../components/ClimbDetailModal';
@@ -39,7 +40,7 @@ import MediaThumb from '../components/MediaThumb';
 import { compressAndUpload, dropLongVideos, assetType, localExt, uploadExt, PICKER_OPTIONS, pickFromLibrary } from '../utils/mediaUpload';
 import { clipUploadPath, applyUploadedMedia } from '../utils/mediaRetry';
 import { videosLeftInSession, sourceMenuMessage, keepVideosWithinLimit } from '../utils/videoLimit';
-import { DaySession, sessionStats, mergeClimbs, sessionTimeOfDay, formatSessionLabel, TRAINING_KIND_LABEL, trainingKind } from '../utils/sessionHelpers';
+import { DaySession, sessionStats, mergeClimbs, orderClimbs, climbOrderFromDisplayed, sessionTimeOfDay, formatSessionLabel, TRAINING_KIND_LABEL, trainingKind } from '../utils/sessionHelpers';
 import SessionCard, { prefetchSessionCards } from '../components/SessionCard';
 import { SessionStatsBlock } from '../components/SessionBreakdown';
 import SessionGradeChart from '../components/SessionGradeChart';
@@ -272,7 +273,7 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
       .map(s => ({
         date: s.date,
         sessionId: s.id,
-        climbs: allClimbs.filter(c => c.sessionId === s.id),
+        climbs: orderClimbs(allClimbs.filter(c => c.sessionId === s.id), s.climbOrder),
         startedAt: s.startedAt ?? '',
         lastClimbAt: s.lastClimbAt,
         title: s.title,
@@ -435,6 +436,26 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
     await removePending(activeSessionId, p.pendingId);
     setPending(await getPendingForSession(activeSessionId));
   }
+
+  // Long-press-and-drag on a session's climbs. Shows the new order straight
+  // away, then saves it to the session (which syncs it).
+  async function handleReorderClimbs(sessionId: string, displayed: Climb[]) {
+    const day = days.find(d => d.sessionId === sessionId) ?? (selectedDayRef.current?.sessionId === sessionId ? selectedDayRef.current : null);
+    if (!day) return;
+    const order = climbOrderFromDisplayed(displayed, day.climbs);
+    const updater = (d: DaySession): DaySession =>
+      d.sessionId === sessionId ? { ...d, climbs: orderClimbs(d.climbs, order) } : d;
+    setDays(prev => prev.map(updater));
+    setSelectedDay(prev => prev ? updater(prev) : null);
+    await saveClimbOrder(sessionId, order);
+    triggerFeedRefresh();
+  }
+
+  // A prop, not setNativeProps: the page must stop scrolling before the finger
+  // moves, or iOS hands the drag to the scroll view and cancels the pick-up.
+  const [climbDragging, setClimbDragging] = useState(false);
+  const lockDetailScroll = () => setClimbDragging(true);
+  const unlockDetailScroll = () => setClimbDragging(false);
 
   function saveSessionAsPreset(day: DaySession) {
     // Climbs only (not hangs/lifts), in the order they were logged
@@ -1026,6 +1047,7 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.detailContainer}>
         <ScrollView
           ref={detailScrollRef}
+          scrollEnabled={!climbDragging}
           contentContainerStyle={[styles.detailContent, { paddingTop: detailTopInset, paddingBottom: tabBarSpace }]}
           onScroll={e => { detailScrollY.current = e.nativeEvent.contentOffset.y; }}
           scrollEventThrottle={16}
@@ -1121,9 +1143,15 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
           {activeSession.climbs.length === 0 ? (
             pending.length > 0 ? null : <Text style={[styles.noClimbs, { color: colors.textMuted }]}>No climbs logged yet</Text>
           ) : (
-            activeSession.climbs.map(c => (
+            <ReorderList
+              items={activeSession.climbs}
+              keyOf={c => c.id}
+              onReorder={next => handleReorderClimbs(activeSession.sessionId, next)}
+              onDragStart={lockDetailScroll}
+              onDragEnd={unlockDetailScroll}
+              renderItem={(c, drag) => (
               <SwipeToDelete
-                key={c.id}
+                disabled={drag.active}
                 onSwipeStart={() => detailScrollRef.current?.setNativeProps({ scrollEnabled: false })}
                 onSwipeEnd={() => detailScrollRef.current?.setNativeProps({ scrollEnabled: true })}
                 onDelete={async () => { await deleteClimb(c.id); triggerStatsRefresh(); load(); }}
@@ -1143,13 +1171,16 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
                   expandRoutine={!!trainingKind(activeSession.climbs)}
                   onEdit={() => { setEditingClimb(c); setLogModalVisible(true); }}
                   onPress={() => { setEditingClimb(c); setLogModalVisible(true); }}
+                  onLongPress={drag.startDrag}
+                  onPressOut={drag.endPress}
                   onIncrementAttempts={async () => {
                     await saveClimb({ ...c, attempts: (c.attempts ?? 1) + 1 });
                     load();
                   }}
                 />
               </SwipeToDelete>
-            ))
+              )}
+            />
           )}
 
           <TouchableOpacity style={[styles.loadPresetBtn, { borderColor: colors.border }]} onPress={openPresetPicker}>
@@ -1305,6 +1336,7 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
 
         <ScrollView
           ref={detailScrollRef}
+          scrollEnabled={!climbDragging}
           contentContainerStyle={[styles.detailContent, { paddingTop: detailTopInset, paddingBottom: tabBarSpace }]}
           keyboardShouldPersistTaps="never"
           onScroll={e => { detailScrollY.current = e.nativeEvent.contentOffset.y; }}
@@ -1366,9 +1398,15 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
           {displayClimbs.length === 0 ? (
             <Text style={[styles.noClimbs, { color: colors.textMuted }]}>No climbs logged yet</Text>
           ) : (
-            displayClimbs.map(c => (
+            <ReorderList
+              items={displayClimbs}
+              keyOf={c => c.id}
+              onReorder={next => handleReorderClimbs(day.sessionId, next)}
+              onDragStart={lockDetailScroll}
+              onDragEnd={unlockDetailScroll}
+              renderItem={(c, drag) => (
               <SwipeToDelete
-                key={c.id}
+                disabled={drag.active}
                 onSwipeStart={() => detailScrollRef.current?.setNativeProps({ scrollEnabled: false })}
                 onSwipeEnd={() => detailScrollRef.current?.setNativeProps({ scrollEnabled: true })}
                 onDelete={async () => { await deleteClimb(c.id); triggerStatsRefresh(); load(); }}
@@ -1380,9 +1418,12 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
                   expandRoutine={!!trainingKind(displayClimbs)}
                   onEdit={() => { setEditingClimb(c); setLogModalVisible(true); }}
                   onPress={() => setDetailClimb(c)}
+                  onLongPress={drag.startDrag}
+                  onPressOut={drag.endPress}
                 />
               </SwipeToDelete>
-            ))
+              )}
+            />
           )}
           {displayClimbs.length > 0 && (
             <TouchableOpacity style={[styles.loadPresetBtn, { borderColor: colors.border, marginTop: SPACING.sm, marginBottom: 0 }]} onPress={() => saveSessionAsPreset(day)}>

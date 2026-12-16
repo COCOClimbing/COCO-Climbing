@@ -497,6 +497,7 @@ export interface Session {
   startedAt: string;      // ISO timestamp — when the session was created
   lastClimbAt?: string;   // ISO timestamp — when the last climb was saved
   endedAt?: string;       // ISO timestamp — when the session was explicitly ended
+  climbOrder?: string[];  // climb ids in the order the user dragged them into; unset = logged order
   mediaUri?: string;
   mediaType?: 'photo' | 'video';
   mediaUris?: string[];
