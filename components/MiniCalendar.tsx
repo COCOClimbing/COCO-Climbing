@@ -1,8 +1,10 @@
 import React, { useState, useRef, useEffect } from 'react';
 import {
   View, Text, StyleSheet, TouchableOpacity,
-  SafeAreaView, Modal, Dimensions, PanResponder, Animated, FlatList
+  SafeAreaView, Modal, Dimensions, PanResponder, Animated, FlatList, Platform
 } from 'react-native';
+import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
+import { endsNextDay } from '../utils/sessionTimes';
 import { useTheme } from '../utils/ThemeContext';
 import { useTabBarSpace } from './BottomTabBar';
 import { FONTS, SPACING } from '../utils/theme';
@@ -33,6 +35,17 @@ interface Props {
   // Mondays (yyyy-MM-dd) of weeks that are part of a 2+ week streak; each
   // gets a band across its row, and back-to-back weeks join into one stripe.
   streakWeeks?: Set<string>;
+  // Pick mode only: start/end time rows under the calendar. Leave `end` out
+  // for a session that's still going — only its start can be changed.
+  times?: SessionTimes;
+}
+
+export interface SessionTimes {
+  start: Date;
+  end?: Date;
+  // Latest allowed start (now, for a session that's still going)
+  maxStart?: Date;
+  onChange: (start: Date, end?: Date) => void;
 }
 
 // Weeks start on Monday to match streak weeks (Monday–Sunday)
@@ -195,19 +208,105 @@ function ScrollingMonths({ activeDates, dateTypeColors, selectedDate, onSelectDa
   );
 }
 
-export default function MiniCalendar({ visible, onClose, activeDates, dateTypeColors, onSelectDate, selectedDate, mode, inline = false, streakWeeks }: Props) {
+export default function MiniCalendar({ visible, onClose, activeDates, dateTypeColors, onSelectDate, selectedDate, mode, inline = false, streakWeeks, times }: Props) {
   if (inline) {
     return <ScrollingMonths activeDates={activeDates} dateTypeColors={dateTypeColors} selectedDate={selectedDate} onSelectDate={onSelectDate} streakWeeks={streakWeeks} />;
   }
   return (
     <ModalCalendar
       visible={visible} onClose={onClose} activeDates={activeDates}
-      onSelectDate={onSelectDate} selectedDate={selectedDate} mode={mode}
+      onSelectDate={onSelectDate} selectedDate={selectedDate} mode={mode} times={times}
     />
   );
 }
 
-function ModalCalendar({ visible, onClose, activeDates, onSelectDate, selectedDate }: Props) {
+// One "Start" / "End" row with the system time picker
+function TimeRow({ label, value, onChange, maximumDate, note }: {
+  label: string; value: Date; onChange: (d: Date) => void; maximumDate?: Date; note?: string;
+}) {
+  const { colors, mode } = useTheme();
+  function onPicked(e: { type: string }, d?: Date) {
+    if (e.type === 'set' && d) onChange(d);
+  }
+  return (
+    <View style={styles.timeRow}>
+      <Text style={[styles.timeLabel, { color: colors.textPrimary, fontFamily: FONTS.family.semibold }]}>{label}</Text>
+      <View style={styles.timeRight}>
+        {note ? <Text style={[styles.timeNote, { color: colors.textMuted, fontFamily: FONTS.family.medium }]}>{note}</Text> : null}
+        {Platform.OS === 'ios' ? (
+          <DateTimePicker
+            value={value}
+            mode="time"
+            display="compact"
+            maximumDate={maximumDate}
+            onChange={onPicked}
+            themeVariant={mode === 'dark' ? 'dark' : 'light'}
+            accentColor={colors.accent}
+          />
+        ) : (
+          <TouchableOpacity
+            onPress={() => DateTimePickerAndroid.open({ value, mode: 'time', maximumDate, onChange: onPicked })}
+            style={[styles.timePill, { backgroundColor: colors.bgElevated }]}
+          >
+            <Text style={[styles.timePillTxt, { color: colors.textPrimary, fontFamily: FONTS.family.semibold }]}>{format(value, 'h:mm a')}</Text>
+          </TouchableOpacity>
+        )}
+      </View>
+    </View>
+  );
+}
+
+function TimesSection({ times }: { times: SessionTimes }) {
+  const { colors } = useTheme();
+  // Local copy so the pickers move straight away; each change saves through onChange
+  const [start, setStart] = useState(times.start);
+  const [end, setEnd] = useState(times.end);
+  useEffect(() => { setStart(times.start); setEnd(times.end); }, [times.start.getTime(), times.end?.getTime()]);
+
+  // The iOS wheel reports every tick, so save once it settles (or when the sheet closes)
+  const pending = useRef<{ start: Date; end?: Date } | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const onChangeRef = useRef(times.onChange);
+  onChangeRef.current = times.onChange;
+  function flush() {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+    const p = pending.current;
+    pending.current = null;
+    if (p) onChangeRef.current(p.start, p.end);
+  }
+  useEffect(() => flush, []);
+  function queue(s: Date, e?: Date) {
+    pending.current = { start: s, end: e };
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(flush, 600);
+  }
+
+  function changeStart(d: Date) {
+    const next = times.maxStart && d > times.maxStart ? times.maxStart : d;
+    setStart(next);
+    queue(next, end);
+  }
+  function changeEnd(d: Date) {
+    setEnd(d);
+    queue(start, d);
+  }
+  return (
+    <View style={[styles.timesBox, { borderTopColor: colors.border }]}>
+      <TimeRow label="Start" value={start} onChange={changeStart} maximumDate={times.maxStart} />
+      {end ? (
+        <TimeRow label="End" value={end} onChange={changeEnd} note={endsNextDay(start, end) ? 'Next day' : undefined} />
+      ) : (
+        <View style={styles.timeRow}>
+          <Text style={[styles.timeLabel, { color: colors.textPrimary, fontFamily: FONTS.family.semibold }]}>End</Text>
+          <Text style={[styles.timeNote, { color: colors.textMuted, fontFamily: FONTS.family.medium }]}>In progress</Text>
+        </View>
+      )}
+    </View>
+  );
+}
+
+function ModalCalendar({ visible, onClose, activeDates, onSelectDate, selectedDate, times }: Props) {
   const { colors } = useTheme();
   const [month, setMonth] = useState(new Date());
   // The highlighted day: starts on the date being edited, moves to whatever is tapped
@@ -293,6 +392,8 @@ function ModalCalendar({ visible, onClose, activeDates, onSelectDate, selectedDa
           <MonthGrid month={month} activeDates={activeDates} selectedDate={picked} onPressDay={handleDay} />
         </Animated.View>
 
+        {times && <TimesSection times={times} />}
+
         {/* Footer */}
         <View style={[styles.footer, { borderTopColor: colors.border }]}>
           <TouchableOpacity onPress={() => setMonth(new Date())} style={styles.todayBtn}>
@@ -333,6 +434,13 @@ const styles = StyleSheet.create({
   todayTxt: { fontSize: FONTS.sizes.md },
   doneBtn: { paddingHorizontal: SPACING.xl, paddingVertical: SPACING.md, borderRadius: 10 },
   doneTxt: { color: '#000', fontSize: FONTS.sizes.md },
+  timesBox: { borderTopWidth: 1, paddingHorizontal: SPACING.xl, paddingVertical: SPACING.sm },
+  timeRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 48 },
+  timeLabel: { fontSize: FONTS.sizes.md },
+  timeRight: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm },
+  timeNote: { fontSize: FONTS.sizes.sm },
+  timePill: { paddingHorizontal: SPACING.md, paddingVertical: SPACING.sm, borderRadius: 8 },
+  timePillTxt: { fontSize: FONTS.sizes.md },
   stickyDays: { alignItems: 'center', borderBottomWidth: 1 },
   dayHeaderCell: { width: CELL_W, alignItems: 'center' },
   monthBlock: { paddingTop: SPACING.lg, paddingBottom: SPACING.sm },

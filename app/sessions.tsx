@@ -32,7 +32,8 @@ import { ClimbPreset, PendingPresetClimb, getAllPresets, getPendingForSession, a
 import PresetEditorModal, { presetClimbTitle } from '../components/PresetEditorModal';
 import { presetClimbFromClimb, PresetClimb } from '../utils/presets';
 import SwipeToDelete from '../components/SwipeToDelete';
-import MiniCalendar from '../components/MiniCalendar';
+import MiniCalendar, { SessionTimes } from '../components/MiniCalendar';
+import { sheetTimes, timesToSave, hasRealTime, moveToDate } from '../utils/sessionTimes';
 import { useNav } from '../utils/NavigationContext';
 import { syncSessionToCloud, deleteR2MediaUrls } from '../utils/cloudSync';
 import { TabSwipeGuard } from '../utils/useTabSwipe';
@@ -277,6 +278,7 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
         climbOrder: s.climbOrder,
         startedAt: s.startedAt ?? '',
         lastClimbAt: s.lastClimbAt,
+        endedAt: s.endedAt,
         title: s.title,
         notes: s.notes,
         friends: s.friends,
@@ -922,11 +924,47 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
   async function handleChangeSessionDate(day: DaySession, newDate: string) {
     const sessions = await getAllSessions();
     const session = sessions.find(s => s.id === day.sessionId);
-    if (session) await saveSession({ ...session, date: newDate });
-    // The picker stays open (it closes from its Done button), so keep it pointed at the moved session
-    setChangeDateSession(prev => prev?.sessionId === day.sessionId ? { ...prev, date: newDate } : prev);
+    if (session) {
+      // Start and end keep their time of day on the new date
+      const moved = hasRealTime(session.startedAt) && hasRealTime(session.endedAt)
+        ? timesToSave(newDate, new Date(session.startedAt), new Date(session.endedAt))
+        : { startedAt: moveToDate(session.startedAt, newDate) ?? session.startedAt, endedAt: moveToDate(session.endedAt, newDate) };
+      await saveSession({ ...session, date: newDate, ...moved });
+      // The picker stays open (it closes from its Done button), so keep it pointed at the moved session
+      setChangeDateSession(prev => prev?.sessionId === day.sessionId
+        ? { ...prev, date: newDate, startedAt: moved.startedAt ?? prev.startedAt, endedAt: moved.endedAt } : prev);
+    }
     await load();
   }
+
+  // Start/end picked in the Edit Date sheet. A session that's still going has no end.
+  async function handleChangeSessionTimes(day: DaySession, start: Date, end?: Date) {
+    const sessions = await getAllSessions();
+    const session = sessions.find(s => s.id === day.sessionId);
+    if (!session) return;
+    const { startedAt, endedAt } = timesToSave(day.date, start, end);
+    const updated = { ...session, startedAt, ...(endedAt ? { endedAt } : {}) };
+    await saveSession(updated);
+    setChangeDateSession(prev => prev?.sessionId === day.sessionId ? { ...prev, startedAt, endedAt: updated.endedAt } : prev);
+    // The lock-screen timer's start is fixed when the activity is created, so recreate it
+    if (session.id === getActiveSessionId() && startedAt !== session.startedAt) {
+      import('../utils/liveActivity').then(async la => { await la.endLiveActivity(); await la.startLiveActivity(session.id); }).catch(() => {});
+    }
+    await load();
+  }
+
+  const changeDateTimes = useMemo<SessionTimes | undefined>(() => {
+    const day = changeDateSession;
+    if (!day) return undefined;
+    const ongoing = day.sessionId === getActiveSessionId();
+    const { start, end } = sheetTimes(day.date, day.startedAt, day.endedAt, day.climbs.map(c => c.date));
+    return {
+      start,
+      end: ongoing ? undefined : end,
+      maxStart: ongoing ? new Date() : undefined,
+      onChange: (s, e) => handleChangeSessionTimes(day, s, e),
+    };
+  }, [changeDateSession]);
 
   async function handleShareDay(day: DaySession) {
     setShareDay(day);
@@ -1723,6 +1761,7 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
         onSelectDate={(date) => changeDateSession && handleChangeSessionDate(changeDateSession, date)}
         selectedDate={changeDateSession?.date}
         mode="pick"
+        times={changeDateTimes}
       />
       <Modal visible={!!endPrompt} transparent animationType="fade" onRequestClose={() => setEndPrompt(null)}>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.endPromptBackdrop}>
