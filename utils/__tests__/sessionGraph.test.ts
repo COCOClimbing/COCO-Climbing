@@ -17,6 +17,16 @@ describe('sessionGraphs', () => {
     expect(g.label).toBe('Boulder');
   });
 
+  it('follows a rearranged list bottom to top instead of the clock', () => {
+    // List as shown, top first: V0 was dragged to the top, so it's last on the graph
+    const [g] = sessionGraphs([
+      c({ grade: 'V0', date: '2026-04-17T18:00:00.000Z' }),
+      c({ grade: 'V4', date: '2026-04-17T19:00:00.000Z' }),
+      c({ grade: 'V5', date: '2026-04-17T18:30:00.000Z' }),
+    ], { listOrder: true });
+    expect(g.points.map(p => p.grade)).toEqual(['V5', 'V4', 'V0']);
+  });
+
   it('skips training, counts custom grades as unplaced', () => {
     const [g] = sessionGraphs([
       c({}), c({ grade: 'Blue', gradeSystem: 'custom' }), c({ type: 'hangboard', grade: '', gradeSystem: 'custom' }),

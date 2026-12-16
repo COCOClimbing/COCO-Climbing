@@ -19,8 +19,9 @@ const PAD_BOTTOM = 20;  // the lowest dot sits above the baseline, with room for
 // session, from the Sessions tab or the Activity feed. background is what it
 // sits on (the card by default; the feed's session screen is the page), so
 // open circles are hollow against it.
-export default function SessionGradeChart({ climbs, background }: { climbs: GraphClimbs; background?: string }) {
-  const graphs = useMemo(() => sessionGraphs(climbs), [climbs]);
+// listOrder: the session's climbs were rearranged, so the graph follows the list.
+export default function SessionGradeChart({ climbs, background, listOrder }: { climbs: GraphClimbs; background?: string; listOrder?: boolean }) {
+  const graphs = useMemo(() => sessionGraphs(climbs, { listOrder }), [climbs, listOrder]);
   if (graphs.length === 0) return null;
   return (
     <View>

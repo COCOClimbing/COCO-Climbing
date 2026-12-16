@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, PanResponder, View } from 'react-native';
+import { Animated, Dimensions, PanResponder, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
 
 // A list you rearrange by long-pressing a row and dragging it. Built on
@@ -14,6 +14,21 @@ import * as Haptics from 'expo-haptics';
 // one render (the list keeps its own copy of the order until the parent's
 // catches up), and the offsets are JS-driven so they leave with that render
 // instead of being reset natively a frame early.
+//
+// Auto-scroll: holding the row near the top or bottom of the screen scrolls the
+// page (it's locked while dragging) a little each frame, faster the closer to
+// the edge, and the row moves with it so it stays under the finger.
+
+export interface AutoScroll {
+  scrollTo: (y: number) => void;
+  // Current offset, content height and visible height of the scroll view
+  metrics: () => { offset: number; contentH: number; viewH: number };
+  topInset?: number;     // screen space covered at the top (header)
+  bottomInset?: number;  // and at the bottom (tab bar)
+}
+
+const EDGE = 90;        // how close to an edge (px) before it scrolls
+const MAX_SPEED = 14;   // px per frame right at the edge
 
 export interface DragControls {
   startDrag: () => void;   // pass as the row's onLongPress
@@ -29,11 +44,12 @@ interface Props<T> {
   onReorder: (items: T[]) => void;
   onDragStart?: () => void;
   onDragEnd?: () => void;
+  autoScroll?: AutoScroll;
 }
 
 interface Row { y: number; h: number }
 
-export default function ReorderList<T>({ items: propItems, keyOf, renderItem, onReorder, onDragStart, onDragEnd }: Props<T>) {
+export default function ReorderList<T>({ items: propItems, keyOf, renderItem, onReorder, onDragStart, onDragEnd, autoScroll }: Props<T>) {
   const [dragKey, setDragKey] = useState<string | null>(null);
   // The order just dropped, shown until the parent's items arrive in that order
   const [localOrder, setLocalOrder] = useState<string[] | null>(null);
@@ -56,8 +72,16 @@ export default function ReorderList<T>({ items: propItems, keyOf, renderItem, on
 
   // Latest props for the PanResponder, which is built once
   const itemsRef = useRef(items); itemsRef.current = items;
-  const cbRef = useRef({ onReorder, onDragStart, onDragEnd, keyOf });
-  cbRef.current = { onReorder, onDragStart, onDragEnd, keyOf };
+  const cbRef = useRef({ onReorder, onDragStart, onDragEnd, keyOf, autoScroll });
+  cbRef.current = { onReorder, onDragStart, onDragEnd, keyOf, autoScroll };
+
+  // Auto-scroll state: finger position, how far the page has scrolled since
+  // the drag began (added to the row's offset), and the running frame loop
+  const fingerY = useRef(0);
+  const lastDy = useRef(0);
+  const scrolled = useRef(0);
+  const scrollBase = useRef(0);  // page offset when the drag began (onScroll lags a frame behind scrollTo)
+  const frame = useRef<number | null>(null);
 
   const shiftOf = (key: string) => {
     let v = shifts.current.get(key);
@@ -67,7 +91,51 @@ export default function ReorderList<T>({ items: propItems, keyOf, renderItem, on
 
   const keys = () => itemsRef.current.map(cbRef.current.keyOf);
 
+  function stopAutoScroll() {
+    if (frame.current != null) cancelAnimationFrame(frame.current);
+    frame.current = null;
+  }
+
+  // How far the row has moved in the list: finger travel plus page scroll
+  const moved = () => lastDy.current + scrolled.current;
+
+  function track() {
+    const t = targetFor(moved());
+    if (t !== targetRef.current) {
+      targetRef.current = t;
+      applyShifts(keys().indexOf(dragKeyRef.current!), t);
+      Haptics.selectionAsync().catch(() => {});
+    }
+  }
+
+  function autoScrollTick() {
+    frame.current = null;
+    const as = cbRef.current.autoScroll;
+    if (!as || !dragKeyRef.current || settlingRef.current) return;
+    const screenH = Dimensions.get('window').height;
+    const top = (as.topInset ?? 0) + EDGE;
+    const bottom = screenH - (as.bottomInset ?? 0) - EDGE;
+    const y = fingerY.current;
+    let speed = 0;
+    if (y < top) speed = -MAX_SPEED * Math.min(1, (top - y) / EDGE);
+    else if (y > bottom) speed = MAX_SPEED * Math.min(1, (y - bottom) / EDGE);
+    if (speed !== 0) {
+      const { contentH, viewH } = as.metrics();
+      const offset = scrollBase.current + scrolled.current;
+      const next = Math.max(0, Math.min(Math.max(0, contentH - viewH), offset + speed));
+      const step = next - offset;
+      if (Math.abs(step) >= 0.5) {
+        as.scrollTo(next);
+        scrolled.current += step;
+        dragY.setValue(moved());
+        track();
+      }
+    }
+    frame.current = requestAnimationFrame(autoScrollTick);
+  }
+
   function finish(newOrder?: string[]) {
+    stopAutoScroll();
     dragKeyRef.current = null;
     grantedRef.current = false;
     targetRef.current = -1;
@@ -90,6 +158,8 @@ export default function ReorderList<T>({ items: propItems, keyOf, renderItem, on
     dragKeyRef.current = key;
     grantedRef.current = false;
     targetRef.current = keys().indexOf(key);
+    lastDy.current = 0;
+    scrolled.current = 0;
     dragY.setValue(0);
     setDragKey(key);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
@@ -132,6 +202,7 @@ export default function ReorderList<T>({ items: propItems, keyOf, renderItem, on
   }
 
   function drop() {
+    stopAutoScroll();
     const ks = keys();
     const from = ks.indexOf(dragKeyRef.current ?? '');
     const to = targetRef.current;
@@ -158,20 +229,24 @@ export default function ReorderList<T>({ items: propItems, keyOf, renderItem, on
   const responder = useRef(PanResponder.create({
     onMoveShouldSetPanResponderCapture: () => !!dragKeyRef.current && !settlingRef.current,
     onPanResponderTerminationRequest: () => false,
-    onPanResponderGrant: () => { grantedRef.current = true; },
+    onPanResponderGrant: (_, g) => {
+      grantedRef.current = true;
+      fingerY.current = g.y0;
+      scrollBase.current = cbRef.current.autoScroll?.metrics().offset ?? 0;
+      if (frame.current == null) frame.current = requestAnimationFrame(autoScrollTick);
+    },
     onPanResponderMove: (_, g) => {
       if (!dragKeyRef.current) return;
-      dragY.setValue(g.dy);
-      const t = targetFor(g.dy);
-      if (t !== targetRef.current) {
-        targetRef.current = t;
-        applyShifts(keys().indexOf(dragKeyRef.current), t);
-        Haptics.selectionAsync().catch(() => {});
-      }
+      lastDy.current = g.dy;
+      fingerY.current = g.moveY;
+      dragY.setValue(moved());
+      track();
     },
     onPanResponderRelease: () => drop(),
     onPanResponderTerminate: () => drop(),
   })).current;
+
+  useEffect(() => stopAutoScroll, []);
 
   // Rows removed while not dragging: forget their layout
   useEffect(() => {
