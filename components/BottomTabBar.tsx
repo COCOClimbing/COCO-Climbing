@@ -1,5 +1,5 @@
-import React, { useState, useRef, useEffect } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Image, Animated, LayoutChangeEvent } from 'react-native';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
+import { View, Text, TouchableOpacity, StyleSheet, Image, Animated, LayoutChangeEvent, PanResponder, GestureResponderEvent } from 'react-native';
 import BoldIcon, { IoniconName } from './BoldIcon';
 import { usePressPulse } from './PressGrow';
 import { createNewSession, getValidActiveSessionId, setActiveSessionId, triggerSessionsRefresh, triggerProjectsRefresh, triggerStatsRefresh } from '../utils/storage';
@@ -42,6 +42,21 @@ const TABS: { id: ScreenId; label: string; icon: IoniconName; iconActive: Ionico
 // frame, but over 180ms (vs the round buttons' 40ms) so a big surface glides
 // up to full size rather than snapping there.
 const BAR_GROW_MS = 180;
+const BAR_PRESS_SCALE = 1.04;
+// The one spring the highlight moves on, chasing the finger and then settling
+// onto the tab: about a 0.56 damping ratio, so it overshoots a little and
+// bounces back. One spring throughout, so letting go never changes its pace.
+const SPRING_STIFFNESS = 220;
+const SPRING_DAMPING = 16.6;
+// Past the first or last tab the highlight's overshoot is squeezed so it
+// never pokes out more than this (pt)
+const END_GIVE = 8;
+const squeeze = (e: number) => END_GIVE * (1 - Math.exp(-e / END_GIVE));
+// Overshoot distances the native version of the squeeze is drawn through
+const SQUEEZE_STEPS = [0, 2, 4, 6, 9, 12, 16, 20, 26, 34, 45, 60, 80, 120];
+// How much the highlight swells while held
+const HELD_SCALE_X = 1.12;
+const HELD_SCALE_Y = 1.3;
 
 export default function BottomTabBar({ onTabPress }: { onTabPress?: () => void } = {}) {
   const { colors, mode } = useTheme();
@@ -63,7 +78,7 @@ export default function BottomTabBar({ onTabPress }: { onTabPress?: () => void }
 
   const insets = useSafeAreaInsets();
   // The whole bar grows a little while a tab (or the +) is held; the held tab's icon draws bolder
-  const barPress = usePressPulse(1.04, BAR_GROW_MS);
+  const barPress = usePressPulse(BAR_PRESS_SCALE, BAR_GROW_MS);
   const [heldTab, setHeldTab] = useState<string | null>(null);
   const [logModalVisible, setLogModalVisible] = useState(false);
   const sessionIdRef = useRef<string | undefined>();
@@ -78,6 +93,17 @@ export default function BottomTabBar({ onTabPress }: { onTabPress?: () => void }
   const tabX = useRef<Record<string, { group: 'left' | 'right'; x: number }>>({});
   const [tabWidth, setTabWidth] = useState(0);
   const bubbleX = useRef(new Animated.Value(0)).current;
+  // While a finger is down the highlight is drawn at fingerLeft (it chases the
+  // finger, see followFinger); otherwise at bubbleX. `held` switches between
+  // them: translateX = tab*(1-held) + finger*held.
+  const fingerLeft = useRef(new Animated.Value(0)).current;
+  const held = useRef(new Animated.Value(0)).current;
+  // The highlight swells while a finger is on it (0 resting, 1 held), a touch
+  // wider and taller than the bar, and shrinks back on release
+  const swell = useRef(new Animated.Value(0)).current;
+  const swellX = useRef(swell.interpolate({ inputRange: [0, 1], outputRange: [1, HELD_SCALE_X] })).current;
+  const swellY = useRef(swell.interpolate({ inputRange: [0, 1], outputRange: [1, HELD_SCALE_Y] })).current;
+  const notHeld = useRef(held.interpolate({ inputRange: [0, 1], outputRange: [1, 0] })).current;
   const bubblePlaced = useRef(false);
   const [layoutVersion, setLayoutVersion] = useState(0);
   const activeIndex = TABS.findIndex(t => t.id === activeScreen);
@@ -100,6 +126,152 @@ export default function BottomTabBar({ onTabPress }: { onTabPress?: () => void }
 
   useEffect(() => { slideBubbleTo(activeScreen); }, [activeScreen, tabWidth, layoutVersion]);
 
+  // Press and drag along the bar: the highlight follows the finger, and
+  // letting go opens the tab it's nearest. A plain tap works the same way.
+  const barRef = useRef<View>(null);
+  const barFrame = useRef({ x: 0, width: 0 });
+  function measureBar() {
+    barRef.current?.measureInWindow((x, _y, width) => { if (width) barFrame.current = { x, width }; });
+  }
+  // Finger's x within the bar, undoing the bar's grow while it's held
+  function fingerX(e: GestureResponderEvent) {
+    const { x, width } = barFrame.current;
+    return (e.nativeEvent.pageX - x - width / 2) / BAR_PRESS_SCALE + width / 2;
+  }
+  function tabLefts() {
+    return TABS.map(t => {
+      const p = tabX.current[t.id];
+      return p ? { id: t.id, left: groupX.current[p.group] + p.x } : null;
+    }).filter((t): t is { id: ScreenId; left: number } => !!t);
+  }
+  // bubbleX drawn with the overshoot past the first/last tab squeezed (see
+  // drawnAt), built from the tabs' positions once they're laid out
+  const lefts = tabLefts().map(t => t.left);
+  const minLeft = lefts.length ? Math.min(...lefts) : 0;
+  const maxLeft = lefts.length ? Math.max(...lefts) : 0;
+  const highlightX = useMemo(() => {
+    let drawn: Animated.AnimatedInterpolation<number> | Animated.Value = bubbleX;
+    if (maxLeft > minLeft) {
+      const out = SQUEEZE_STEPS.map(squeeze);
+      drawn = bubbleX.interpolate({
+        inputRange: [...SQUEEZE_STEPS.map(e => minLeft - e).reverse(), ...SQUEEZE_STEPS.slice(1).map(e => maxLeft + e)],
+        outputRange: [...out.map(o => minLeft - o).reverse(), ...out.slice(1).map(o => maxLeft + o)],
+        extrapolate: 'clamp',
+      });
+    }
+    return Animated.add(Animated.multiply(drawn, notHeld), Animated.multiply(fingerLeft, held));
+  }, [minLeft, maxLeft]);
+  function nearestTab(x: number) {
+    let best: ScreenId | null = null, bestD = Infinity;
+    for (const t of tabLefts()) {
+      const d = Math.abs(t.left + tabWidth / 2 - x);
+      if (d < bestD) { bestD = d; best = t.id; }
+    }
+    return best;
+  }
+  // While held, the highlight chases the finger on a slightly bouncy spring,
+  // run here frame by frame so its speed carries through every move: a quick
+  // slide overshoots the finger a touch and settles back. (A native spring
+  // restarted on each move would start from rest every time and judder.)
+  const follow = useRef({ pos: 0, vel: 0, target: 0, frame: 0, last: 0, min: 0, max: 0 });
+  function followFinger(x: number) {
+    const lefts = tabLefts().map(t => t.left);
+    if (!lefts.length || !tabWidth) return;
+    const f = follow.current;
+    f.min = Math.min(...lefts);
+    f.max = Math.max(...lefts);
+    f.target = Math.max(f.min, Math.min(f.max, x - tabWidth / 2));
+    setHeldTab(nearestTab(x));
+  }
+  // Where the highlight is drawn for a spring position: past the first or last
+  // tab the overshoot is squeezed, so it never pokes more than END_GIVE out
+  function drawnAt(pos: number) {
+    const f = follow.current;
+    if (pos < f.min) return f.min - squeeze(f.min - pos);
+    if (pos > f.max) return f.max + squeeze(pos - f.max);
+    return pos;
+  }
+  function stepFollow(now: number) {
+    const f = follow.current;
+    let dt = Math.min(0.05, (now - f.last) / 1000);
+    f.last = now;
+    // Small fixed steps keep the spring stable however long a frame took
+    while (dt > 0) {
+      const h = Math.min(dt, 1 / 240);
+      f.vel += (SPRING_STIFFNESS * (f.target - f.pos) - SPRING_DAMPING * f.vel) * h;
+      f.pos += f.vel * h;
+      dt -= h;
+    }
+    fingerLeft.setValue(drawnAt(f.pos));
+    f.frame = requestAnimationFrame(stepFollow);
+  }
+  function startFollow(from: number) {
+    const f = follow.current;
+    cancelAnimationFrame(f.frame);
+    f.pos = from; f.vel = 0;
+    f.last = performance.now();
+    fingerLeft.setValue(drawnAt(f.pos));
+    held.setValue(1);
+    Animated.spring(swell, { toValue: 1, useNativeDriver: true, speed: 20, bounciness: 8 }).start();
+    f.frame = requestAnimationFrame(stepFollow);
+  }
+  useEffect(() => () => cancelAnimationFrame(follow.current.frame), []);
+  // Let go: keep the highlight moving as fast as it was and spring it onto
+  // the tab, overshooting a little and bouncing back
+  // The rest runs as a native spring (the same spring, picking up the same
+  // speed), so drawing the new screen can't stall it the way it would the
+  // frame-by-frame loop.
+  function letGo(id: ScreenId | null) {
+    const f = follow.current;
+    cancelAnimationFrame(f.frame);
+    Animated.spring(swell, { toValue: 0, useNativeDriver: true, speed: 16, bounciness: 6 }).start();
+    bubbleX.stopAnimation();
+    bubbleX.setValue(f.pos);
+    held.setValue(0);
+    const t = tabX.current[id ?? activeScreen];
+    if (t) {
+      const x = groupX.current[t.group] + t.x;
+      // The screen change re-aims the highlight at this tab: it's already headed there
+      bubbleTarget.current = x;
+      Animated.spring(bubbleX, { toValue: x, useNativeDriver: true, stiffness: SPRING_STIFFNESS, damping: SPRING_DAMPING, mass: 1, velocity: f.vel }).start();
+    }
+    if (id) requestAnimationFrame(() => { onTabPress?.(); navigate(id); });
+  }
+  function openTab(id: ScreenId) {
+    // Start the highlight's slide now, and switch screens a frame later,
+    // so drawing the new screen can't hold the slide (or the bar's
+    // spring back) up — they all move together.
+    slideBubbleTo(id);
+    requestAnimationFrame(() => { onTabPress?.(); navigate(id); });
+  }
+  const handlers = useRef<{ grant: (e: GestureResponderEvent) => void; move: (e: GestureResponderEvent) => void; release: (e: GestureResponderEvent) => void; cancel: () => void }>(undefined);
+  handlers.current = {
+    grant: e => {
+      measureBar();
+      barPress.pressIn();
+      // Start from where the highlight is resting, so it springs over to the finger
+      startFollow(bubbleTarget.current ?? 0);
+      followFinger(fingerX(e));
+    },
+    move: e => followFinger(fingerX(e)),
+    release: e => {
+      setHeldTab(null);
+      barPress.pressOut();
+      followFinger(fingerX(e));
+      letGo(nearestTab(fingerX(e)));
+    },
+    cancel: () => { setHeldTab(null); barPress.pressOut(); letGo(null); },
+  };
+  const tabPan = useRef(PanResponder.create({
+    onStartShouldSetPanResponder: () => true,
+    onMoveShouldSetPanResponder: () => true,
+    onPanResponderTerminationRequest: () => false,
+    onPanResponderGrant: e => handlers.current!.grant(e),
+    onPanResponderMove: e => handlers.current!.move(e),
+    onPanResponderRelease: e => handlers.current!.release(e),
+    onPanResponderTerminate: () => handlers.current!.cancel(),
+  })).current;
+
   function onGroupLayout(group: 'left' | 'right') {
     return (e: LayoutChangeEvent) => {
       groupX.current[group] = e.nativeEvent.layout.x;
@@ -119,20 +291,15 @@ export default function BottomTabBar({ onTabPress }: { onTabPress?: () => void }
     const active = activeScreen === tab.id;
     const showBadge = false;
     return (
-      <TouchableOpacity
+      <View
         key={tab.id}
         onLayout={onTabLayout(tab.id, group)}
         style={styles.tab}
-        onPress={() => {
-          // Start the highlight's slide now, and switch screens a frame later,
-          // so drawing the new screen can't hold the slide (or the bar's
-          // spring back) up — they all move together.
-          slideBubbleTo(tab.id);
-          requestAnimationFrame(() => { onTabPress?.(); navigate(tab.id); });
-        }}
-        onPressIn={() => { barPress.pressIn(); setHeldTab(tab.id); }}
-        onPressOut={() => { setHeldTab(null); barPress.pressOut(); }}
-        activeOpacity={1}
+        accessible
+        accessibilityRole="button"
+        accessibilityLabel={tab.label}
+        accessibilityState={{ selected: active }}
+        onAccessibilityTap={() => openTab(tab.id)}
       >
         {(() => { const pressed = heldTab === tab.id; return (<>
         {tab.id === 'account' ? (
@@ -167,13 +334,13 @@ export default function BottomTabBar({ onTabPress }: { onTabPress?: () => void }
           </View>
         )}
         </>); })()}
-      </TouchableOpacity>
+      </View>
     );
   }
 
   return (
     <>
-      <Animated.View style={[
+      <Animated.View ref={barRef} onLayout={measureBar} style={[
         styles.bar,
         {
           transform: [{ scale: barPress.scale }],
@@ -189,10 +356,10 @@ export default function BottomTabBar({ onTabPress }: { onTabPress?: () => void }
         {activeIndex >= 0 && tabWidth > 0 && (
           <Animated.View
             pointerEvents="none"
-            style={[styles.bubble, { width: tabWidth, backgroundColor: mode === 'dark' ? DARK_GLASS_SELECTED : colors.bgElevated, transform: [{ translateX: bubbleX }] }]}
+            style={[styles.bubble, { width: tabWidth, backgroundColor: mode === 'dark' ? DARK_GLASS_SELECTED : colors.bgElevated, transform: [{ translateX: highlightX }, { scaleX: swellX }, { scaleY: swellY }] }]}
           />
         )}
-        <View style={styles.tabGroup} onLayout={onGroupLayout('left')}>
+        <View style={styles.tabGroup} onLayout={onGroupLayout('left')} {...tabPan.panHandlers}>
           {leftTabs.map(t => renderTab(t, 'left'))}
         </View>
 
@@ -215,7 +382,7 @@ export default function BottomTabBar({ onTabPress }: { onTabPress?: () => void }
           <Text style={styles.fabText}>+</Text>
         </TouchableOpacity>
 
-        <View style={styles.tabGroup} onLayout={onGroupLayout('right')}>
+        <View style={styles.tabGroup} onLayout={onGroupLayout('right')} {...tabPan.panHandlers}>
           {rightTabs.map(t => renderTab(t, 'right'))}
         </View>
       </Animated.View>
