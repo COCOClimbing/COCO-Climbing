@@ -452,7 +452,7 @@ export default function AccountScreen() {
           <TrophyCase achievements={achievements} isSelf />
         ) : (
           <View style={styles.gallery}>
-            <PhotoGallery uris={galleryUris ?? []} loading={galleryUris === null} emptyText="Photos you add to sessions and climbs show up here." />
+            <PhotoGallery uris={galleryUris ?? []} loading={galleryUris === null} emptyText="Photos and videos you add to sessions and climbs show up here." />
           </View>
         )}
       </Animated.View>

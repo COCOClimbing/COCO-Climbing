@@ -787,7 +787,7 @@ function FriendDetailView({
               <PhotoGallery
                 uris={galleryUris ?? []}
                 loading={galleryUris === null}
-                emptyText={isSelf ? 'Photos you add to sessions and climbs show up here.' : `${friend.name} hasn't shared any photos yet.`}
+                emptyText={isSelf ? 'Photos and videos you add to sessions and climbs show up here.' : `${friend.name} hasn't shared any photos or videos yet.`}
               />
             </View>
           ) : profileTab === 'trophies' ? (

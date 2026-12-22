@@ -5,18 +5,11 @@ import * as FileSystem from 'expo-file-system/legacy';
 import { isDeadMediaUrl } from './cloudSync';
 import { finishedSessions } from './friendsApi';
 
-// Photos for a profile's Gallery tab: every session photo plus every climb
-// photo, newest session first. Videos are left out.
+// Photos and videos for a profile's Gallery tab: every session's plus every
+// climb's, newest session first. Videos are told apart by URL (isVideoUri)
+// where they're shown.
 
-// Media fields are parallel arrays (uri i has type i), with a single legacy
-// uri/type pair on older records.
-function photosOf(uris: string[] | null | undefined, types: (string | null)[] | null | undefined, legacyUri?: string | null, legacyType?: string | null): string[] {
-  if (uris && uris.length > 0) return uris.filter((_, i) => types?.[i] !== 'video');
-  if (legacyUri && legacyType !== 'video') return [legacyUri];
-  return [];
-}
-
-// Photos and videos alike, for places that can play video (a project's page)
+// Media fields are arrays, with a single legacy uri on older records
 function mediaOf(uris: string[] | null | undefined, legacyUri?: string | null): string[] {
   if (uris && uris.length > 0) return uris;
   return legacyUri ? [legacyUri] : [];
@@ -26,16 +19,16 @@ function dedupe(uris: string[]): string[] {
   return [...new Set(uris)];
 }
 
-// The signed-in user's photos, from local storage (so they include photos
+// The signed-in user's photos and videos, from local storage (so they include ones
 // that haven't finished uploading yet).
 export async function getMyGalleryPhotos(): Promise<string[]> {
   const [sessions, climbs] = await Promise.all([getAllSessions(), getAllClimbs()]);
   const sorted = [...sessions].sort((a, b) => b.date.localeCompare(a.date) || (b.startedAt ?? '').localeCompare(a.startedAt ?? ''));
   const uris = sorted.flatMap(s => [
-    ...photosOf(s.mediaUris, s.mediaTypes, s.mediaUri, s.mediaType),
+    ...mediaOf(s.mediaUris, s.mediaUri),
     ...climbs
       .filter(c => c.sessionId === s.id)
-      .flatMap(c => photosOf(c.mediaUris, c.mediaTypes, c.mediaUri, c.mediaType)),
+      .flatMap(c => mediaOf(c.mediaUris, c.mediaUri)),
   ]);
   return viewablePhotos(uris);
 }
@@ -83,7 +76,7 @@ export async function getProjectPhotos(projectId: string): Promise<string[]> {
   return viewablePhotos(projectPhotoUris(project, climbs, sessions));
 }
 
-// Another user's photos. `climbs` is their full climb list (already loaded by
+// Another user's photos and videos. `climbs` is their full climb list (already loaded by
 // the profile view); sessions are fetched here, ended ones only, matching
 // what the activity feed shows. Only uploaded (http) media is visible to others.
 export async function getFriendGalleryPhotos(friendId: string, climbs: any[]): Promise<string[]> {
@@ -101,8 +94,8 @@ export async function getFriendGalleryPhotos(friendId: string, climbs: any[]): P
     climbsBySession.get(c.session_id)!.push(c);
   }
   const uris = sessions.flatMap((s: any) => [
-    ...photosOf(s.media_uris, s.media_types),
-    ...(climbsBySession.get(s.id) ?? []).flatMap((c: any) => photosOf(c.media_uris, c.media_types, c.media_uri, c.media_type)),
+    ...mediaOf(s.media_uris),
+    ...(climbsBySession.get(s.id) ?? []).flatMap((c: any) => mediaOf(c.media_uris, c.media_uri)),
   ]);
   return dedupe(uris.filter(u => u.startsWith('http') && !isDeadMediaUrl(u)));
 }
