@@ -9,15 +9,21 @@ import { useTheme } from '../utils/ThemeContext';
 import { useTabBarSpace } from './BottomTabBar';
 import { FONTS, SPACING } from '../utils/theme';
 import {
-  format, startOfMonth, endOfMonth, eachDayOfInterval, startOfWeek, addWeeks,
-  getDay, addMonths, subMonths, isToday, differenceInCalendarMonths, parseISO
+  format, startOfMonth, endOfMonth, eachDayOfInterval, startOfWeek,
+  getDay, addMonths, subMonths, isAfter, isToday, differenceInCalendarMonths, parseISO
 } from 'date-fns';
 import { STREAK_COLOR } from './StreakBadge';
 
 const SCREEN_W = Dimensions.get('window').width;
 const H_PAD = SPACING.md * 2;
 const CELL_W = Math.floor((SCREEN_W - H_PAD) / 7);
-const DAY_SIZE = 36;
+// Leaves room inside the tile for a ring per type
+const DAY_SIZE = 30;
+const TILE_H = 46;
+const TILE_GAP = 4;
+// Light gold behind the days of a streak week. Softer in dark mode, where the
+// green day numbers are harder to read on it.
+const STREAK_TINT = { light: STREAK_COLOR + '47', dark: STREAK_COLOR + '2E' };
 
 interface Props {
   visible: boolean;
@@ -32,8 +38,8 @@ interface Props {
   // Render in place (e.g. as a tab) as a vertically scrolling list of months
   // instead of as a modal sheet that swipes between months.
   inline?: boolean;
-  // Mondays (yyyy-MM-dd) of weeks that are part of a 2+ week streak; each
-  // gets a band across its row, and back-to-back weeks join into one stripe.
+  // Mondays (yyyy-MM-dd) of weeks that are part of a 2+ week streak; their
+  // days get light gold tiles instead of grey.
   streakWeeks?: Set<string>;
   // Pick mode only: start/end time rows under the calendar. Leave `end` out
   // for a session that's still going — only its start can be changed.
@@ -63,45 +69,16 @@ function MonthGrid({ month, activeDates, dateTypeColors, selectedDate, onPressDa
   const cells: (Date | null)[] = [...Array(startPad).fill(null), ...days];
   while (cells.length % 7) cells.push(null);
   const rows = Array.from({ length: cells.length / 7 }, (_, r) => cells.slice(r * 7, r * 7 + 7));
-  const banded = (wk: Date) => !!streakWeeks?.has(format(wk, 'yyyy-MM-dd'));
-  // Columns holding this month's days: the first and last rows are partial
-  const span = (row: (Date | null)[]) => {
-    const first = row.findIndex(Boolean);
-    let last = row.length - 1;
-    while (!row[last]) last--;
-    return [first, last] as const;
-  };
   return (
     <>
-      {rows.map((row, r) => {
+      {rows.map(row => {
         const monday = startOfWeek(row.find(Boolean)!, { weekStartsOn: 1 });
-        const band = banded(monday);
-        const [first, last] = span(row);
-        // Join the band to the rows above/below when those weeks are banded
-        // too; a corner squares off only where the neighbouring band covers it
-        const up = band && r > 0 && banded(addWeeks(monday, -1)) ? span(rows[r - 1]) : null;
-        const down = band && r < rows.length - 1 && banded(addWeeks(monday, 1)) ? span(rows[r + 1]) : null;
-        const radius = CELL_W / 2;
+        const inStreak = !!streakWeeks?.has(format(monday, 'yyyy-MM-dd'));
         return (
           <View key={format(monday, 'yyyy-MM-dd')} style={styles.weekRow}>
-            {/* Band behind this month's days only, not the blank cells */}
-            {band && (
-              <View
-                pointerEvents="none"
-                style={{
-                  position: 'absolute', top: 0, bottom: 0,
-                  left: first * CELL_W, width: (last - first + 1) * CELL_W,
-                  backgroundColor: STREAK_COLOR + '33',
-                  borderTopLeftRadius: up && up[0] <= first ? 0 : radius,
-                  borderTopRightRadius: up && up[1] >= last ? 0 : radius,
-                  borderBottomLeftRadius: down && down[0] <= first ? 0 : radius,
-                  borderBottomRightRadius: down && down[1] >= last ? 0 : radius,
-                }}
-              />
-            )}
             {row.map((day, i) => day
-              ? <DayCell key={i} day={day} activeDates={activeDates} dateTypeColors={dateTypeColors} selectedDate={selectedDate} onPressDay={onPressDay} />
-              : <View key={i} style={styles.cell} />)}
+              ? <DayCell key={i} day={day} inStreak={inStreak} activeDates={activeDates} dateTypeColors={dateTypeColors} selectedDate={selectedDate} onPressDay={onPressDay} />
+              : <View key={i} style={styles.tileCell} />)}
           </View>
         );
       })}
@@ -109,44 +86,48 @@ function MonthGrid({ month, activeDates, dateTypeColors, selectedDate, onPressDa
   );
 }
 
-function DayCell({ day, activeDates, dateTypeColors, selectedDate, onPressDay }: {
-  day: Date; activeDates: string[]; dateTypeColors?: Record<string, string[]>; selectedDate?: string; onPressDay: (iso: string) => void;
+function DayCell({ day, inStreak, activeDates, dateTypeColors, selectedDate, onPressDay }: {
+  day: Date; inStreak: boolean; activeDates: string[]; dateTypeColors?: Record<string, string[]>; selectedDate?: string; onPressDay: (iso: string) => void;
 }) {
-  const { colors } = useTheme();
+  const { colors, mode } = useTheme();
   const iso = format(day, 'yyyy-MM-dd');
   const hasClimbs = activeDates.includes(iso);
   const isSelected = selectedDate === iso;
   const today = isToday(day);
-  const ringColors = hasClimbs ? (dateTypeColors?.[iso]?.length ? dateTypeColors[iso] : [colors.accent]) : [];
+  const ringColors = hasClimbs && !isSelected ? (dateTypeColors?.[iso]?.length ? dateTypeColors[iso] : [colors.accent]) : [];
   const mainColor = ringColors[0] ?? colors.accent;
   // Extra types get extra rings outside the first, spaced tighter past three so they fit the cell
   const extraRings = ringColors.slice(1);
-  const ringStep = extraRings.length > 2 ? 3 : 4;
+  const ringStep = extraRings.length > 2 ? 3 : 3.5;
   return (
-    <TouchableOpacity style={styles.cell} onPress={() => onPressDay(iso)} activeOpacity={0.7}>
-      {extraRings.map((c, i) => {
-        const size = DAY_SIZE + ringStep * 2 * (i + 1);
-        return (
-          <View
-            key={i}
-            pointerEvents="none"
-            style={{ position: 'absolute', width: size, height: size, borderRadius: size / 2, borderWidth: 2.25, borderColor: c }}
-          />
-        );
-      })}
-      <View style={[
-        styles.dayCircle,
-        hasClimbs && !today && { borderWidth: 2.25, borderColor: mainColor },
-        isSelected && !today && { backgroundColor: colors.accentSoft, borderWidth: 2.25, borderColor: colors.accent },
-        today && { backgroundColor: colors.accent },
-      ]}>
-        <Text style={[styles.dayNum, {
-          color: today ? '#000' : hasClimbs ? mainColor : isSelected ? colors.accent : colors.textPrimary,
-          fontFamily: FONTS.family.bold,
-          fontSize: isSelected && !today ? FONTS.sizes.md * 1.05 : FONTS.sizes.md,
-        }]}>
-          {format(day, 'd')}
-        </Text>
+    <TouchableOpacity style={styles.tileCell} onPress={() => onPressDay(iso)} activeOpacity={0.7}>
+      {/* Grey tile, faded for days to come, like Your rhythm on Stats, and light
+          gold in a streak week. The picked day (change-date sheet) is a solid
+          dark tile with no rings. */}
+      <View style={[styles.tile, { backgroundColor: isSelected ? colors.textPrimary : inStreak ? STREAK_TINT[mode] : colors.bgElevated }, !isSelected && isAfter(day, new Date()) && { opacity: 0.4 }]}>
+        {extraRings.map((c, i) => {
+          const size = DAY_SIZE + ringStep * 2 * (i + 1);
+          return (
+            <View
+              key={i}
+              pointerEvents="none"
+              style={{ position: 'absolute', width: size, height: size, borderRadius: size / 2, borderWidth: 2.25, borderColor: c }}
+            />
+          );
+        })}
+        <View style={[
+          styles.dayCircle,
+          hasClimbs && !today && !isSelected && { borderWidth: 2.25, borderColor: mainColor },
+          today && !isSelected && { backgroundColor: colors.accent },
+        ]}>
+          <Text style={[styles.dayNum, {
+            color: isSelected ? colors.bg : today ? '#000' : hasClimbs ? mainColor : colors.textPrimary,
+            fontFamily: FONTS.family.bold,
+            fontSize: FONTS.sizes.md,
+          }]}>
+            {format(day, 'd')}
+          </Text>
+        </View>
       </View>
     </TouchableOpacity>
   );
@@ -157,11 +138,11 @@ function DayCell({ day, activeDates, dateTypeColors, selectedDate, onPressDay }:
 // oldest session and loads another year whenever you reach the top. The list
 // is inverted, so item 0 (this month) renders at the bottom and "end reached"
 // fires at the top.
-function ScrollingMonths({ activeDates, dateTypeColors, selectedDate, onSelectDate, streakWeeks }: {
-  activeDates: string[]; dateTypeColors?: Record<string, string[]>; selectedDate?: string; onSelectDate: (date: string) => void;
+function ScrollingMonths({ activeDates, dateTypeColors, onSelectDate, streakWeeks }: {
+  activeDates: string[]; dateTypeColors?: Record<string, string[]>; onSelectDate: (date: string) => void;
   streakWeeks?: Set<string>;
 }) {
-  const { colors } = useTheme();
+  const { colors, mode } = useTheme();
   const tabBarSpace = useTabBarSpace();
   const oldest = activeDates.reduce<string | null>((min, d) => (min === null || d < min ? d : min), null);
   const monthsToOldest = oldest ? differenceInCalendarMonths(new Date(), parseISO(oldest)) + 1 : 0;
@@ -187,6 +168,13 @@ function ScrollingMonths({ activeDates, dateTypeColors, selectedDate, onSelectDa
         onEndReached={() => setMonthCount(c => c + MONTHS_PER_PAGE)}
         onEndReachedThreshold={1}
         initialNumToRender={3}
+        // Inverted, so the header is what sits under the current month
+        ListHeaderComponent={streakWeeks?.size ? (
+          <View style={styles.streakKey}>
+            <View style={[styles.streakSwatch, { backgroundColor: STREAK_TINT[mode] }]} />
+            <Text style={[styles.streakKeyText, { color: colors.textSecondary }]}>Streak weeks</Text>
+          </View>
+        ) : null}
         renderItem={({ item }) => {
           const month = subMonths(startOfMonth(new Date()), item);
           return (
@@ -198,7 +186,7 @@ function ScrollingMonths({ activeDates, dateTypeColors, selectedDate, onSelectDa
                 </Text>
               </Text>
               <View style={styles.listGrid}>
-                <MonthGrid month={month} activeDates={activeDates} dateTypeColors={dateTypeColors} selectedDate={selectedDate} onPressDay={onSelectDate} streakWeeks={streakWeeks} />
+                <MonthGrid month={month} activeDates={activeDates} dateTypeColors={dateTypeColors} onPressDay={onSelectDate} streakWeeks={streakWeeks} />
               </View>
             </View>
           );
@@ -210,7 +198,7 @@ function ScrollingMonths({ activeDates, dateTypeColors, selectedDate, onSelectDa
 
 export default function MiniCalendar({ visible, onClose, activeDates, dateTypeColors, onSelectDate, selectedDate, mode, inline = false, streakWeeks, times }: Props) {
   if (inline) {
-    return <ScrollingMonths activeDates={activeDates} dateTypeColors={dateTypeColors} selectedDate={selectedDate} onSelectDate={onSelectDate} streakWeeks={streakWeeks} />;
+    return <ScrollingMonths activeDates={activeDates} dateTypeColors={dateTypeColors} onSelectDate={onSelectDate} streakWeeks={streakWeeks} />;
   }
   return (
     <ModalCalendar
@@ -422,7 +410,13 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', paddingHorizontal: SPACING.md, paddingVertical: SPACING.sm },
   grid: { paddingHorizontal: SPACING.md, flex: 1 },
   weekRow: { flexDirection: 'row' },
+  streakKey: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingTop: SPACING.sm, paddingBottom: SPACING.xxl },
+  streakSwatch: { width: 14, height: 14, borderRadius: 4 },
+  streakKeyText: { fontSize: FONTS.sizes.xs, fontFamily: FONTS.family.regular },
   cell: { width: CELL_W, height: CELL_W, alignItems: 'center', justifyContent: 'center' },
+  dayHeaderCell: { width: CELL_W, alignItems: 'center' },
+  tileCell: { width: CELL_W, height: TILE_H + TILE_GAP, paddingHorizontal: TILE_GAP / 2, paddingBottom: TILE_GAP },
+  tile: { flex: 1, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
   dayHeader: { fontSize: FONTS.sizes.sm },
   dayCircle: { width: DAY_SIZE, height: DAY_SIZE, borderRadius: DAY_SIZE / 2, alignItems: 'center', justifyContent: 'center' },
   dayNum: { fontSize: FONTS.sizes.md },
@@ -442,7 +436,6 @@ const styles = StyleSheet.create({
   timePill: { paddingHorizontal: SPACING.md, paddingVertical: SPACING.sm, borderRadius: 8 },
   timePillTxt: { fontSize: FONTS.sizes.md },
   stickyDays: { alignItems: 'center', borderBottomWidth: 1 },
-  dayHeaderCell: { width: CELL_W, alignItems: 'center' },
   monthBlock: { paddingTop: SPACING.lg, paddingBottom: SPACING.sm },
   listMonthName: { fontSize: FONTS.sizes.xl, paddingHorizontal: SPACING.lg, marginBottom: SPACING.sm },
   listYearName: { fontSize: FONTS.sizes.md },
