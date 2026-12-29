@@ -205,7 +205,9 @@ export default function LogClimbModal({ visible, onClose, onSaved, existingClimb
     // first climb (pickers open), Grade once they're folded.
     const fold = (open: boolean) => {
       setEnvOpen(open); setTypeOpen(open);
-      setActiveSection(open ? 'env' : 'grade');
+      // (Hangs and lifts have a routine instead of a grade)
+      const type = existingClimb?.type ?? prefill?.type;
+      setActiveSection(open ? 'env' : type === 'hangboard' || type === 'lift' ? 'routine' : 'grade');
     };
     if (existingClimb || prefill) { fold(false); return; }
     fold(true);
@@ -300,6 +302,7 @@ export default function LogClimbModal({ visible, onClose, onSaved, existingClimb
     setBoardAngle(p.boardAngle != null ? String(p.boardAngle) : '');
     setHoldColor(p.holdColor);
     setSelectedStyles(p.styles ?? []);
+    setRoutine(p.routine || '');
   }
 
 

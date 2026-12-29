@@ -1,11 +1,12 @@
 import React, { useState, useCallback, useEffect } from 'react';
-import { View, Text, StyleSheet, FlatList, ScrollView, TouchableOpacity, Alert } from 'react-native';
+import { Animated, View, Text, StyleSheet, FlatList, ScrollView, TouchableOpacity, Alert } from 'react-native';
 import { FONTS, SPACING, Climb, CLIMB_TYPES } from '../utils/theme';
 import { useTheme } from '../utils/ThemeContext';
 import { useTabBarSpace } from '../components/BottomTabBar';
 import { getAllClimbs, saveClimb, deleteClimb, getAllNamedProjects, deleteNamedProject, getAllSessions, NamedProject, setProjectsRefreshCallback, getProjectOrder, saveProjectOrder } from '../utils/storage';
 import { EmptyState, GradeBadge, HoldColorDot } from '../components/UI';
-import { useOnTabReturn } from '../utils/HeaderScroll';
+import { useOnTabReturn, useTabActive } from '../utils/HeaderScroll';
+import { usePageRise } from '../utils/usePageRise';
 import SwipeToDelete from '../components/SwipeToDelete';
 import ReorderList, { DragControls } from '../components/ReorderList';
 import { orderClimbs } from '../utils/sessionHelpers';
@@ -14,7 +15,7 @@ import LogClimbModal from '../components/LogClimbModal';
 import ProjectDetailModal from '../components/ProjectDetailModal';
 import { format, parseISO } from 'date-fns';
 import { useNav } from '../utils/NavigationContext';
-import { ClimbPreset, getAllPresets, deletePreset, setPresetsRefreshCallback } from '../utils/presets';
+import { ClimbPreset, presetBadge, presetCount, getAllPresets, deletePreset, setPresetsRefreshCallback } from '../utils/presets';
 import PresetEditorModal, { presetClimbTitle } from '../components/PresetEditorModal';
 
 interface PastProject {
@@ -60,6 +61,14 @@ export default function ProjectsScreen() {
     get topInset() { return listTop.current; },
     bottomInset: tabBarSpace,
   };
+
+  // Each list eases up when it opens (once loaded), like the other pages; the
+  // bar with the switch stays put
+  const [loaded, setLoaded] = useState(false);
+  const showing = useTabActive() && loaded;
+  const currentRise = usePageRise(showing && !showingPresets && !showingPast);
+  const pastRise = usePageRise(showing && !showingPresets && showingPast);
+  const presetsRise = usePageRise(showing && showingPresets);
 
   const load = useCallback(async () => {
     const all = await getAllClimbs();
@@ -121,7 +130,7 @@ export default function ProjectsScreen() {
     setPastProjects(past);
   }, []);
 
-  useEffect(() => { load(); }, []);
+  useEffect(() => { load().finally(() => setLoaded(true)); }, []);
   useOnTabReturn(load);
 
   useEffect(() => {
@@ -147,7 +156,7 @@ export default function ProjectsScreen() {
   }
 
   function renderPreset({ item }: { item: ClimbPreset }) {
-    const grades = item.climbs.map(c => c.grade).filter(Boolean);
+    const grades = item.climbs.map(presetBadge).filter(Boolean);
     const boards = [...new Set(item.climbs.map(c => c.boardName).filter(Boolean))];
     return (
       <SwipeToDelete radius={16} onDelete={() => handleDeletePreset(item)}>
@@ -159,7 +168,7 @@ export default function ProjectsScreen() {
           <View style={styles.projectCenter}>
             <Text style={[styles.projectName, { color: colors.textPrimary, fontFamily: FONTS.family.bold }]} numberOfLines={1}>{item.name}</Text>
             <Text style={[styles.projectAge, { color: colors.textSecondary }]} numberOfLines={1}>
-              {item.climbs.length} {item.climbs.length === 1 ? 'climb' : 'climbs'}
+              {presetCount(item.climbs)}
               {boards.length ? ` · ${boards.join(', ')}` : ''}
             </Text>
             <Text style={[styles.projectMeta, { color: colors.textPrimary }]} numberOfLines={1}>
@@ -353,16 +362,19 @@ export default function ProjectsScreen() {
       </View>
 
       {showingPresets ? (
+        <Animated.View style={presetsRise}>
         <FlatList
           data={presets}
           keyExtractor={item => item.id}
           renderItem={renderPreset}
           contentContainerStyle={[styles.list, { paddingBottom: tabBarSpace }]}
           ListEmptyComponent={
-            <EmptyState icon="" title="No presets yet" subtitle={'Save a group of climbs you do every session, like a board warmup, then load it from an active session'} />
+            <EmptyState icon="" title="No presets yet" subtitle={'Save the climbs, hangs or lifts you do every session, like a board or hangboard warmup, then load it from an active session'} />
           }
         />
+        </Animated.View>
       ) : showingPast ? (
+        <Animated.View style={pastRise}>
         <FlatList
           data={pastProjects}
           keyExtractor={item => item.projectId}
@@ -372,7 +384,9 @@ export default function ProjectsScreen() {
             <EmptyState icon="" title="No sent projects yet" subtitle="Projects you send will appear here" />
           }
         />
+        </Animated.View>
       ) : (
+        <Animated.View style={currentRise}>
         <View ref={listWrapRef} style={{ flex: 1 }}>
           <ScrollView
             ref={listRef}
@@ -401,6 +415,7 @@ export default function ProjectsScreen() {
             )}
           </ScrollView>
         </View>
+        </Animated.View>
       )}
 
       <PresetEditorModal

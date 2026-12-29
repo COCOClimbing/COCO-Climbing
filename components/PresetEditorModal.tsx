@@ -11,8 +11,8 @@ import BoldIcon from './BoldIcon';
 import { useTheme } from '../utils/ThemeContext';
 import { FONTS, SPACING, CLIMB_TYPES } from '../utils/theme';
 import { generateId } from '../utils/storage';
-import { ClimbPreset, PresetClimb, savePreset } from '../utils/presets';
-import { boardLabel } from '../utils/sessionHelpers';
+import { ClimbPreset, PresetClimb, presetBadge, savePreset } from '../utils/presets';
+import { boardLabel, isTrainingClimb } from '../utils/sessionHelpers';
 import { HoldColorDot, GradeBadge, Divider } from './UI';
 import ReorderList from './ReorderList';
 import PresetClimbModal from './PresetClimbModal';
@@ -28,6 +28,8 @@ interface Props {
 }
 
 export function presetClimbTitle(c: PresetClimb): string {
+  // A hang or lift goes by the first line of its routine
+  if (isTrainingClimb(c)) return c.routine?.trim().split('\n')[0] || 'No routine yet';
   if (c.type === 'board') {
     const board = c.boardName ? boardLabel(c.boardName, c.boardAngle) : '';
     return [c.routeName, board].filter(Boolean).join(' · ') || 'Board climb';
@@ -40,8 +42,8 @@ export default function PresetEditorModal({ visible, onClose, onSaved, existingP
   const [name, setName] = useState('');
   const [climbs, setClimbs] = useState<PresetClimb[]>([]);
   const [saving, setSaving] = useState(false);
-  // Add/Edit Climb screen: closed, adding a new climb, or editing one
-  const [climbScreen, setClimbScreen] = useState<{ climb?: PresetClimb } | null>(null);
+  // Add/Edit screen: closed, adding a new climb (or hang/lift), or editing one
+  const [climbScreen, setClimbScreen] = useState<{ climb?: PresetClimb; training?: boolean } | null>(null);
 
   useEffect(() => {
     if (!visible) return;
@@ -53,7 +55,7 @@ export default function PresetEditorModal({ visible, onClose, onSaved, existingP
   // A new climb starts like the last one in the list (same board, angle, grade)
   // (memoized: the climb screen resets its form whenever this object changes)
   const newClimbDefaults = useMemo<Partial<PresetClimb> | undefined>(() => {
-    const last = climbs[climbs.length - 1];
+    const last = climbs.filter(c => !isTrainingClimb(c)).pop();
     return last
       ? { type: last.type, environment: last.environment, gradeSystem: last.gradeSystem, grade: last.grade, boardName: last.boardName, boardAngle: last.boardAngle }
       : undefined;
@@ -84,7 +86,7 @@ export default function PresetEditorModal({ visible, onClose, onSaved, existingP
 
   async function handleSave() {
     if (!name.trim()) { Alert.alert('Name your preset', 'Give it a name, like "Kilter warmup".'); return; }
-    if (climbs.length === 0) { Alert.alert('No climbs yet', 'Add at least one climb to the preset.'); return; }
+    if (climbs.length === 0) { Alert.alert('Nothing in it yet', 'Add at least one climb, hang or lift to the preset.'); return; }
     setSaving(true);
     try {
       const now = new Date().toISOString();
@@ -148,9 +150,9 @@ export default function PresetEditorModal({ visible, onClose, onSaved, existingP
             />
             <Divider />
 
-            <Text style={[ss.label, { color: colors.textPrimary }]}>Climbs{climbs.length ? ` (${climbs.length})` : ''}</Text>
+            <Text style={[ss.label, { color: colors.textPrimary }]}>{!climbs.some(isTrainingClimb) ? 'Climbs' : climbs.every(isTrainingClimb) ? 'Training' : 'Climbs + training'}{climbs.length ? ` (${climbs.length})` : ''}</Text>
             {climbs.length === 0 && (
-              <Text style={[ss.empty, { color: colors.textSecondary }]}>No climbs yet. Add them in the order you climb them.</Text>
+              <Text style={[ss.empty, { color: colors.textSecondary }]}>Nothing here yet. Add climbs, hangs or lifts in the order you do them.</Text>
             )}
             <ReorderList
               items={climbs}
@@ -165,14 +167,14 @@ export default function PresetEditorModal({ visible, onClose, onSaved, existingP
               renderItem={(c, drag) => (
                 <TouchableOpacity
                   style={[ss.climbCard, { backgroundColor: colors.bgCard }]}
-                  onPress={() => setClimbScreen({ climb: c })}
+                  onPress={() => setClimbScreen({ climb: c, training: isTrainingClimb(c) })}
                   onLongPress={drag.startDrag}
                   onPressOut={drag.endPress}
                   delayLongPress={300}
                   activeOpacity={0.75}
-                  accessibilityLabel={`Edit climb ${climbs.indexOf(c) + 1}, ${c.grade} ${presetClimbTitle(c)}`}
+                  accessibilityLabel={`Edit ${isTrainingClimb(c) ? '' : 'climb '}${climbs.indexOf(c) + 1}, ${presetBadge(c)} ${presetClimbTitle(c)}`}
                 >
-                  <GradeBadge solid grade={c.grade} outcome="" colorOverride={CLIMB_TYPES.find(t => t.id === c.type)?.color ?? colors.accent} />
+                  <GradeBadge solid grade={presetBadge(c)} outcome="" colorOverride={CLIMB_TYPES.find(t => t.id === c.type)?.color ?? colors.accent} />
                   <View style={ss.climbNameRow}>
                     {c.holdColor ? <HoldColorDot colorId={c.holdColor} /> : null}
                     <Text style={[ss.climbName, { color: colors.textPrimary }]} numberOfLines={2}>{presetClimbTitle(c)}</Text>
@@ -184,9 +186,14 @@ export default function PresetEditorModal({ visible, onClose, onSaved, existingP
               )}
             />
 
-            <TouchableOpacity style={[ss.addBtn, { backgroundColor: colors.bgElevated }]} onPress={() => setClimbScreen({})}>
-              <Text style={[ss.addBtnTxt, { color: colors.textPrimary }]}>+ Add climb</Text>
-            </TouchableOpacity>
+            <View style={ss.addRow}>
+              <TouchableOpacity style={[ss.addBtn, { backgroundColor: colors.bgElevated }]} onPress={() => setClimbScreen({})}>
+                <Text style={[ss.addBtnTxt, { color: colors.textPrimary }]}>+ Add climb</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={[ss.addBtn, { backgroundColor: colors.bgElevated }]} onPress={() => setClimbScreen({ training: true })}>
+                <Text style={[ss.addBtnTxt, { color: colors.textPrimary }]}>+ Hang or lift</Text>
+              </TouchableOpacity>
+            </View>
           </ScrollView>
           </View>
         </View>
@@ -196,7 +203,8 @@ export default function PresetEditorModal({ visible, onClose, onSaved, existingP
       <PresetClimbModal
         visible={!!climbScreen}
         climb={climbScreen?.climb}
-        defaults={newClimbDefaults}
+        training={climbScreen?.training}
+        defaults={climbScreen?.training ? undefined : newClimbDefaults}
         onClose={() => setClimbScreen(null)}
         onSave={saveClimb}
         onRemove={climbScreen?.climb ? () => { removeClimb(climbScreen.climb!.id); setClimbScreen(null); } : undefined}
@@ -228,6 +236,7 @@ const ss = StyleSheet.create({
   },
   climbNameRow: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6 },
   climbName: { fontSize: FONTS.sizes.md, fontFamily: FONTS.family.bold, flexShrink: 1 },
-  addBtn: { borderRadius: 10, padding: SPACING.md, alignItems: 'center' },
+  addRow: { flexDirection: 'row', gap: SPACING.sm },
+  addBtn: { flex: 1, borderRadius: 10, padding: SPACING.md, alignItems: 'center' },
   addBtnTxt: { fontSize: FONTS.sizes.md, fontFamily: FONTS.family.semibold },
 });
