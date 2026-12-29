@@ -51,6 +51,7 @@ import SessionCard from '../components/SessionCard';
 import ActivityCard from '../components/ActivityCard';
 import { sessionTypeSummary, stackTypeLabel } from '../components/share/shareStats';
 import TypeStatText from '../components/TypeStatText';
+import UpdateBanner from '../components/UpdateBanner';
 import { formatRelativeDate } from '../utils/formatRelativeDate';
 import { format } from 'date-fns';
 import {
@@ -2697,6 +2698,7 @@ export default function FriendsScreen() {
             }
           }}
         >
+          <UpdateBanner colors={colors} />
           <Text style={[styles.sectionLabel, { color: colors.textMuted }]}>RECENT ACTIVITY</Text>
           {activityFeed.map((entry) => {
             const sessionKey = entry.sessionId ? `sid-${entry.sessionId}` : `fid-${entry.friend.id}|${entry.sessionDate}`;
