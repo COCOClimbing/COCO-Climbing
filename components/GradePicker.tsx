@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, TextInput, Platform } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, TextInput } from 'react-native';
 import { Picker } from '@react-native-picker/picker';
 import { useTheme } from '../utils/ThemeContext';
 import { onColor } from './UI';
@@ -17,8 +17,7 @@ interface Props {
   isBoulder?: boolean;
   lockSystem?: boolean;
   allowCustom?: boolean;
-  // Stats page look: solid blocks, with the grade wheel filled in this colour.
-  // (All of it, since the native iOS wheel can't colour the picked row on its own.)
+  // Stats page look: solid grade system buttons, the picked one in this colour
   solidColor?: string;
 }
 
@@ -109,14 +108,13 @@ export default function GradePicker({ gradeSystem, selected, onSystemChange, onC
           />
         </View>
       ) : (
-      <View style={[styles.pickerCol, !!solidColor && [styles.pickerColSolid, { backgroundColor: solidColor }]]}>
-        {!!solidColor && Platform.OS === 'ios' && <View pointerEvents="none" style={[styles.band, { backgroundColor: onColor(solidColor) === '#fff' ? 'rgba(0,0,0,0.28)' : 'rgba(255,255,255,0.4)' }]} />}
+      <View style={styles.pickerCol}>
         <Picker
           selectedValue={validSelected}
           onValueChange={val => onChange(val as string)}
-          style={[styles.picker, !!solidColor && styles.pickerSolid]}
+          style={styles.picker}
           itemStyle={{
-            color: solidColor ? onColor(solidColor) : colors.textPrimary,
+            color: colors.textPrimary,
             fontFamily: solidColor ? FONTS.family.heavy : FONTS.family.bold,
             fontSize: solidColor ? 24 : 20,
             height: 140,
@@ -142,15 +140,6 @@ const styles = StyleSheet.create({
   },
   containerSolid: { borderTopWidth: 0, borderBottomWidth: 0, marginBottom: SPACING.sm },
   systemColSolid: { borderRightWidth: 0, paddingHorizontal: 0 },
-  pickerColSolid: { marginLeft: SPACING.sm, marginVertical: 6, borderRadius: 14, overflow: 'hidden' },
-  // The wheel is as tall as the whole row; the panel is 6 shorter at each end
-  pickerSolid: { marginVertical: -6 },
-  // Darkens the colour (lightens it for dark text) under iOS's own picked-row pill, which greys the text over
-  // it, so the grade still stands out. Same shape: round since iOS 26, squarer before.
-  band: {
-    position: 'absolute', left: 9, right: 9, top: '50%', height: 50, marginTop: -25,
-    borderRadius: parseInt(String(Platform.Version), 10) >= 26 ? 25 : 8,
-  },
   systemCol: {
     width: 90,
     borderRightWidth: 1,
