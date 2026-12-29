@@ -599,12 +599,15 @@ export async function getFriendAllClimbs(friendId: string): Promise<any[]> {
 }
 
 // Stored awards (supabase_session_awards.sql) for these sessions, ready for
-// the cards. RLS only returns sessions this viewer can already see.
+// the cards. RLS only returns sessions this viewer can already see. Sessions
+// with no awards come back empty, so an open feed drops ones since removed; a
+// failed load returns nothing, so the feed keeps what it had.
 export async function getSessionAwards(sessionIds: string[]): Promise<Record<string, { badges: BadgeId[]; trophies: Trophy[] }>> {
   const out: Record<string, { badges: BadgeId[]; trophies: Trophy[] }> = {};
   if (sessionIds.length === 0) return out;
   const { data, error } = await supabase.from('session_awards').select('session_id, awards').in('session_id', sessionIds);
   if (error || !data) return out;
+  for (const id of sessionIds) out[id] = { badges: [], trophies: [] };
   for (const r of data as any[]) out[r.session_id] = awardsFromIds(r.awards);
   return out;
 }
