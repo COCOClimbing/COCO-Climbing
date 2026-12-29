@@ -26,7 +26,7 @@ import ReorderList from '../components/ReorderList';
 import FriendPicker from '../components/FriendPicker';
 import ClimbCard from '../components/ClimbCard';
 import ClimbDetailModal from '../components/ClimbDetailModal';
-import { EmptyState, GradeBadge, HoldColorDot, onColor } from '../components/UI';
+import { EmptyState, GradeBadge, HoldColorDot } from '../components/UI';
 import LogClimbModal from '../components/LogClimbModal';
 import { ClimbPreset, PendingPresetClimb, getAllPresets, getPendingForSession, addPresetToSession, removePending, prunePending, prefillFromPending } from '../utils/presets';
 import PresetEditorModal, { presetClimbTitle } from '../components/PresetEditorModal';
@@ -1016,7 +1016,7 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
           activeOpacity={0.7}
           // Same box as the expanded header; the negative margin cancels the list's wider
           // padding so the card is the same width in both views
-          style={[styles.detailHeader, styles.solidCard, { backgroundColor: colors.bgCard, borderColor: colors.accent, borderWidth: 2, marginBottom: SPACING.lg, marginHorizontal: SPACING.lg - SPACING.xl }]}
+          style={[styles.detailHeader, { backgroundColor: colors.bgCard, borderColor: colors.accent, borderWidth: 2, marginBottom: SPACING.md, marginHorizontal: SPACING.lg - SPACING.xl }]}
           onPress={() => setActiveSessionExpanded(true)}
         >
           <View style={styles.activeBadgeRow}>
@@ -1030,7 +1030,7 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
             </View>
           ) : null}
           <View style={styles.detailTitleRow}>
-            <Text style={[styles.detailTitle, styles.detailTitleHeavy, { color: activeTitle.trim() ? colors.textPrimary : colors.textMuted, flex: 1 }]}>
+            <Text style={[styles.detailTitle, { color: activeTitle.trim() ? colors.textPrimary : colors.textMuted, flex: 1 }]}>
               {activeTitle.trim() || 'Add a Title'}
             </Text>
           </View>
@@ -1055,8 +1055,8 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
               </>
             )}
             {hardest && (
-              <View style={[styles.hardestBadge, { backgroundColor: hardestTypeColor, borderColor: hardestTypeColor }]}>
-                <Text style={[styles.hardestText, { color: onColor(hardestTypeColor), fontFamily: FONTS.family.bold }]}>{hardest.grade}</Text>
+              <View style={[styles.hardestBadge, { backgroundColor: hardestTypeColor + '25', borderColor: hardestTypeColor }]}>
+                <Text style={[styles.hardestText, { color: hardestTypeColor }]}>{hardest.grade}</Text>
               </View>
             )}
           </View>
@@ -1064,25 +1064,25 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
           {/* Actions — nested touchables claim their own taps, so these don't trigger the card's own onPress (expand) */}
           <View style={[styles.detailActions, { marginTop: SPACING.md }]}>
             <TouchableOpacity
-              style={[styles.logClimbBtn, styles.solidBtn, { backgroundColor: colors.accent, flex: 1 }]}
+              style={[styles.logClimbBtn, { backgroundColor: colors.accent, flex: 1 }]}
               onPress={requestEndSession}
               activeOpacity={0.8}
             >
               <Text style={styles.logClimbBtnText}>End Session</Text>
             </TouchableOpacity>
             <TouchableOpacity
-              style={[styles.secondaryBtn, styles.solidBtn, { backgroundColor: colors.bgElevated }]}
+              style={[styles.secondaryBtn, { borderColor: colors.border }]}
               onPress={() => setShareDay(activeSession)}
               activeOpacity={0.7}
             >
-              <Text style={[styles.secondaryBtnText, styles.solidBtnText, { color: colors.textPrimary }]}>Share</Text>
+              <Text style={[styles.secondaryBtnText, { color: colors.textSecondary }]}>Share</Text>
             </TouchableOpacity>
             <TouchableOpacity
-              style={[styles.secondaryBtn, styles.solidBtn, { backgroundColor: colors.bgElevated }]}
+              style={[styles.secondaryBtn, { borderColor: colors.border }]}
               onPress={() => setChangeDateSession(activeSession)}
               activeOpacity={0.7}
             >
-              <Text style={[styles.secondaryBtnText, styles.solidBtnText, { color: colors.textPrimary }]}>Edit Date</Text>
+              <Text style={[styles.secondaryBtnText, { color: colors.textSecondary }]}>Edit Date</Text>
             </TouchableOpacity>
           </View>
         </TouchableOpacity>
@@ -1102,7 +1102,7 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
           scrollEventThrottle={16}
         >
           {/* Header: badge, title, stats */}
-          <View style={[styles.detailHeader, styles.solidCard, { backgroundColor: colors.bgCard, borderColor: colors.accent, borderWidth: 2, marginBottom: SPACING.md }]}>
+          <View style={[styles.detailHeader, styles.flatCard, { backgroundColor: colors.bg, borderColor: colors.accent, borderWidth: 2, marginBottom: SPACING.md }]}>
             <View style={styles.activeBadgeRow}>
               <View style={[styles.activeDot, { backgroundColor: colors.accent }]} />
               <Text style={[styles.detailDay, { color: colors.accent }]}>ACTIVE SESSION</Text>
@@ -1154,7 +1154,7 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
 
 
             <SessionStatsBlock day={activeSession} />
-            <SessionGradeChart climbs={activeSession.climbs} listOrder={!!activeSession.climbOrder?.length} typeColors />
+            <SessionGradeChart climbs={activeSession.climbs} listOrder={!!activeSession.climbOrder?.length} background={colors.bg} typeColors />
           </View>
 
           {/* Preset placeholders: tap to log, swipe to skip */}
@@ -1241,7 +1241,7 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
           </TouchableOpacity>
 
           {/* Notes */}
-          <View ref={notesCardRef} style={[styles.metaCard, styles.solidCard, { backgroundColor: colors.bgCard }, activeEditingNotes && { borderColor: colors.accent }]}>
+          <View ref={notesCardRef} style={[styles.metaCard, styles.flatCard, { backgroundColor: colors.bg, borderColor: colors.border }, activeEditingNotes && { borderColor: colors.accent }]}>
             <Text style={[styles.solidTitle, { color: colors.textPrimary }]}>Notes</Text>
             {/* Overall note for the session; also shown under the title in the feed */}
             {activeEditingNotes ? (
@@ -1268,7 +1268,7 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
           </View>
 
           {/* Location */}
-          <View style={[styles.metaCard, styles.solidCard, { backgroundColor: colors.bgCard }, openPickerCard === 'location' && { borderColor: colors.accent }]}>
+          <View style={[styles.metaCard, styles.flatCard, { backgroundColor: colors.bg, borderColor: colors.border }, openPickerCard === 'location' && { borderColor: colors.accent }]}>
             <Text style={[styles.solidTitle, { color: colors.textPrimary }]}>Location</Text>
             <View style={{ marginBottom: -SPACING.md }}>
               <LocationPicker
@@ -1284,7 +1284,7 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
           </View>
 
           {/* Climbing With */}
-          <View style={[styles.metaCard, styles.solidCard, { backgroundColor: colors.bgCard }, openPickerCard === 'friends' && { borderColor: colors.accent }]}>
+          <View style={[styles.metaCard, styles.flatCard, { backgroundColor: colors.bg, borderColor: colors.border }, openPickerCard === 'friends' && { borderColor: colors.accent }]}>
             <Text style={[styles.solidTitle, { color: colors.textPrimary }]}>Climbing with</Text>
             {/* The filled box brings its own bottom margin */}
             <View style={{ marginBottom: -SPACING.sm }}>
@@ -1301,7 +1301,7 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
           </View>
 
           {/* Media */}
-          <View style={[styles.metaCard, styles.solidCard, { backgroundColor: colors.bgCard }]}>
+          <View style={[styles.metaCard, styles.flatCard, { backgroundColor: colors.bg, borderColor: colors.border }]}>
             <Text style={[styles.solidTitle, { color: colors.textPrimary }]}>Media</Text>
             {allActiveMedia.length > 0 ? (
               <TabSwipeGuard><ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: SPACING.sm }}>
@@ -1404,7 +1404,7 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
           scrollEventThrottle={16}
         >
           {/* Session header */}
-          <View style={[styles.detailHeader, styles.solidCard, { backgroundColor: colors.bgCard, borderColor: editingTitle ? colors.accent : 'transparent' }]}>
+          <View style={[styles.detailHeader, styles.flatCard, { backgroundColor: colors.bg, borderColor: editingTitle ? colors.accent : colors.border }]}>
             <View style={styles.detailHeaderTop}>
               <Text style={[styles.detailDay, { color: colors.textMuted }]}>{label.top} · {label.bottom}</Text>
             </View>
@@ -1450,7 +1450,7 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
 
 
             <SessionStatsBlock day={day} />
-            <SessionGradeChart climbs={day.climbs} listOrder={!!day.climbOrder?.length} typeColors />
+            <SessionGradeChart climbs={day.climbs} listOrder={!!day.climbOrder?.length} background={colors.bg} typeColors />
           </View>
 
           <SessionAwards badges={badgesBySession[day.sessionId]} trophies={trophiesBySession[day.sessionId]} colors={colors} style={{ marginBottom: SPACING.md }} boldTitle />
@@ -1504,7 +1504,7 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
           </TouchableOpacity>
 
           {/* Notes */}
-          <View ref={notesCardRef} style={[styles.metaCard, styles.solidCard, { backgroundColor: colors.bgCard }, editingNotes && { borderColor: colors.accent }]}>
+          <View ref={notesCardRef} style={[styles.metaCard, styles.flatCard, { backgroundColor: colors.bg, borderColor: colors.border }, editingNotes && { borderColor: colors.accent }]}>
             <Text style={[styles.solidTitle, { color: colors.textPrimary }]}>Notes</Text>
             {/* Overall note for the session; also shown under the title in the feed */}
             {editingNotes ? (
@@ -1531,7 +1531,7 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
           </View>
 
           {/* Location */}
-          <View style={[styles.metaCard, styles.solidCard, { backgroundColor: colors.bgCard }, openPickerCard === 'location' && { borderColor: colors.accent }]}>
+          <View style={[styles.metaCard, styles.flatCard, { backgroundColor: colors.bg, borderColor: colors.border }, openPickerCard === 'location' && { borderColor: colors.accent }]}>
             <Text style={[styles.solidTitle, { color: colors.textPrimary }]}>Location</Text>
             <View style={{ marginBottom: -SPACING.md }}>
               <LocationPicker
@@ -1547,7 +1547,7 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
           </View>
 
           {/* Climbing With */}
-          <View style={[styles.metaCard, styles.solidCard, { backgroundColor: colors.bgCard }, openPickerCard === 'friends' && { borderColor: colors.accent }]}>
+          <View style={[styles.metaCard, styles.flatCard, { backgroundColor: colors.bg, borderColor: colors.border }, openPickerCard === 'friends' && { borderColor: colors.accent }]}>
             <Text style={[styles.solidTitle, { color: colors.textPrimary }]}>Climbing with</Text>
             {/* The filled box brings its own bottom margin */}
             <View style={{ marginBottom: -SPACING.sm }}>
@@ -1565,7 +1565,7 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
           </View>
 
           {/* Media */}
-          <View style={[styles.metaCard, styles.solidCard, { backgroundColor: colors.bgCard }]}>
+          <View style={[styles.metaCard, styles.flatCard, { backgroundColor: colors.bg, borderColor: colors.border }]}>
             <Text style={[styles.solidTitle, { color: colors.textPrimary }]}>Media</Text>
             {allMedia.length > 0 ? (
               <TabSwipeGuard><ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: SPACING.sm }}>
@@ -1951,11 +1951,8 @@ const styles = StyleSheet.create({
     padding: SPACING.lg,
     gap: SPACING.sm,
   },
-  // Stats page look, used by the opened session views
-  solidCard: {
-    borderWidth: 1.5, borderColor: 'transparent', borderRadius: 16,
-    shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.12, shadowRadius: 6, elevation: 3,
-  },
+  // Opened session views: flat outlined boxes in the page color, so only the climbs look raised
+  flatCard: { borderWidth: 1, borderRadius: 16 },
   solidTitle: { fontSize: FONTS.sizes.lg, fontFamily: FONTS.family.heavy, letterSpacing: -0.5 },
   detailTitleHeavy: { fontFamily: FONTS.family.heavy, letterSpacing: -0.5 },
   solidBtn: { borderWidth: 0, borderRadius: 10, paddingVertical: SPACING.md },

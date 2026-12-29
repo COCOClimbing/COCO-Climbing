@@ -2386,7 +2386,6 @@ export default function FriendsScreen() {
                 }}
                 onPress={() => openDiscussion(sessionKey, entry.sessionId, false)}
                 colors={colors}
-                background={colors.bgCard}
                 commentAvatarUrl={c.user_id === user?.id ? myAvatar : (c.profile?.avatar_url ?? null)}
                 likedByUserIds={commentLikesMap[c.id] ?? []}
                 currentUserId={user?.id ?? ''}
@@ -2453,7 +2452,7 @@ export default function FriendsScreen() {
 
     {/* ── Activity title row ── */}
     <View style={styles.cardTitleRow}>
-      <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>
+      <Text style={[styles.cardTitle, { color: colors.textPrimary }, inDetail && { fontFamily: FONTS.family.heavy, letterSpacing: -0.5 }]}>
         {entry.title?.trim() || defaultSessionTitle(entry.sessionTime, entry.training)}
       </Text>
     </View>
@@ -2513,7 +2512,7 @@ export default function FriendsScreen() {
         <>
           <View style={[styles.cardStatDivider, { backgroundColor: colors.border }]} />
           <View style={styles.cardStat}>
-            <HardestText grades={hardestGrades} style={styles.cardStatNum} />
+            <HardestText grades={hardestGrades} color={inDetail ? undefined : colors.accent} style={styles.cardStatNum} />
             <Text style={[styles.cardStatLbl, { color: colors.textSecondary }]}>Hardest</Text>
           </View>
         </>
@@ -2616,10 +2615,10 @@ export default function FriendsScreen() {
     return (
       <DetailScreen onBack={closeDetail}>
         <ScrollView ref={sessionDetailScrollRef} contentContainerStyle={[styles.detailContent, { paddingTop: detailTopInset, paddingBottom: tabBarSpace }]}>
-          <View style={[styles.activityCard, styles.detailCard, { backgroundColor: colors.bgCard }]}>
+          <View style={[styles.detailCard, { backgroundColor: colors.bg, borderColor: colors.border }]}>
             {renderPostTop(entry, true, climbs)}
             <SessionBreakdown climbs={climbs} />
-            <SessionGradeChart climbs={climbs} listOrder={viewingSession.listOrder} typeColors />
+            <SessionGradeChart climbs={climbs} background={colors.bg} listOrder={viewingSession.listOrder} typeColors />
           </View>
           {entry.sessionId && feedAch[entry.sessionId] ? (
             <SessionAwards badges={feedAch[entry.sessionId].badges} trophies={feedAch[entry.sessionId].trophies} colors={colors} style={{ marginTop: SPACING.sm }} boldTitle />
@@ -2641,7 +2640,7 @@ export default function FriendsScreen() {
           )}
           {/* Likes, like/comment/share and comments, above the climbs so they're in reach */}
           {entry.sessionId && (
-            <View style={[styles.activityCard, styles.detailCard, styles.detailSocialCard, { backgroundColor: colors.bgCard }]}>
+            <View style={[styles.detailCard, styles.detailSocialCard, { backgroundColor: colors.bg, borderColor: colors.border }]}>
               {renderPostSocial(entry, `sid-${entry.sessionId}`)}
             </View>
           )}
@@ -2650,7 +2649,7 @@ export default function FriendsScreen() {
             ? <Text style={[styles.cardNoClimbs, { color: colors.textMuted }]}>No climbs found</Text>
             : <View>{climbs.map((c: any) => <ClimbCard key={c.id} climb={c} compact solid showRoutineLink expandRoutine={trainingOnly} extraMedia={trainingOnly && climbs.length === 1 ? sessionOnlyPhotos : undefined} onPress={() => setDetailClimb(c)} />)}</View>
           }
-          {trainingOnly && climbs.length > 1 && <MediaBox uris={sessionOnlyPhotos} solid />}
+          {trainingOnly && climbs.length > 1 && <MediaBox uris={sessionOnlyPhotos} solid flat />}
         </ScrollView>
         {renderDiscussion()}
         {photoViewerModal}
@@ -2707,14 +2706,14 @@ export default function FriendsScreen() {
           }}
         >
           <UpdateBanner colors={colors} />
-          <Text style={[styles.feedTitle, { color: colors.textPrimary }]}>Recent activity</Text>
+          <Text style={[styles.sectionLabel, { color: colors.textMuted }]}>RECENT ACTIVITY</Text>
           {activityFeed.map((entry) => {
             const sessionKey = entry.sessionId ? `sid-${entry.sessionId}` : `fid-${entry.friend.id}|${entry.sessionDate}`;
 
             return (
               <View
                 key={sessionKey}
-                style={[styles.activityCard, { backgroundColor: colors.bgCard }]}
+                style={[styles.activityCard, { borderBottomColor: colors.divider }]}
                 onLayout={e => { cardOffsets.current[sessionKey] = e.nativeEvent.layout.y; }}
               >
 
@@ -3127,18 +3126,15 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
     marginBottom: SPACING.md,
   },
-  feedTitle: { fontSize: FONTS.sizes.lg, fontFamily: FONTS.family.heavy, letterSpacing: -0.5, marginBottom: SPACING.md, marginHorizontal: SPACING.lg - SPACING.xl },
-  // ── Activity card ──
+  // ── Activity card (feed-style, no card) ──
   activityCard: {
-    borderRadius: 16,
-    padding: SPACING.lg,
-    marginBottom: SPACING.lg,
-    // The list pads by xl; the cards sit a little wider, like the Stats page's
-    marginHorizontal: SPACING.lg - SPACING.xl,
-    shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.12, shadowRadius: 6, elevation: 3,
+    borderBottomWidth: 3,
+    paddingVertical: SPACING.xl,
+    marginHorizontal: -SPACING.xl,
+    paddingHorizontal: SPACING.xl,
   },
-  // On the opened session, where the page's own padding and gap space the cards
-  detailCard: { marginHorizontal: 0, marginBottom: 0 },
+  // Opened session: flat outlined boxes in the page color, so only the climbs look raised
+  detailCard: { borderRadius: 16, borderWidth: 1, padding: SPACING.lg },
   detailSocialCard: { paddingVertical: SPACING.xs },
   cardHeader: {
     flexDirection: 'row',
@@ -3162,8 +3158,8 @@ const styles = StyleSheet.create({
   },
   cardTitle: {
     fontSize: 19,
-    fontFamily: FONTS.family.heavy,
-    letterSpacing: -0.5,
+    fontFamily: FONTS.family.bold,
+    letterSpacing: -0.2,
   },
   partnersRow: {
     flexDirection: 'row',
@@ -3236,10 +3232,10 @@ const styles = StyleSheet.create({
   detailContent: { padding: SPACING.lg, gap: SPACING.md },
   photoStrip: {
     marginTop: SPACING.md,
-    marginHorizontal: -SPACING.lg,
+    marginHorizontal: -SPACING.xl,
   },
   photoStripContent: {
-    paddingHorizontal: SPACING.lg,
+    paddingHorizontal: SPACING.xl,
     gap: SPACING.sm,
   },
   cardExpandBtn: {
