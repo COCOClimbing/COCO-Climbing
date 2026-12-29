@@ -12,7 +12,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { FONTS, SPACING, Climb, CLIMB_TYPES } from '../utils/theme';
 import { useTheme } from '../utils/ThemeContext';
 import { useTabBarSpace } from '../components/BottomTabBar';
-import { useOnTabReturn, useTabActive } from '../utils/HeaderScroll';
+import { useHeaderScrollContext, useOnTabReturn, useTabActive } from '../utils/HeaderScroll';
 import { usePageRise } from '../utils/usePageRise';
 import DetailScreen, { useDetailTopInset } from '../components/DetailScreen';
 import { useAuth } from '../utils/AuthContext';
@@ -29,7 +29,7 @@ import ClimbCard from '../components/ClimbCard';
 import ClimbDetailModal from '../components/ClimbDetailModal';
 import { EmptyState, GradeBadge, HoldColorDot, onColor } from '../components/UI';
 import LogClimbModal from '../components/LogClimbModal';
-import { ClimbPreset, PendingPresetClimb, getAllPresets, getPendingForSession, addPresetToSession, removePending, prunePending, prefillFromPending } from '../utils/presets';
+import { ClimbPreset, PendingPresetClimb, getAllPresets, getPendingForSession, addPresetToSession, removePending, prunePending, prefillFromPending, presetBadge, presetCount } from '../utils/presets';
 import PresetEditorModal, { presetClimbTitle } from '../components/PresetEditorModal';
 import { presetClimbFromClimb, PresetClimb } from '../utils/presets';
 import SwipeToDelete from '../components/SwipeToDelete';
@@ -130,10 +130,17 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
   }, [navPendingSessionId, days]);
   // The list stays hidden (spinner) until the first load has the top cards'
   // photos and likes/comments ready, then eases up all at once like the
-  // Activity feed, and again each time you come back to the tab.
+  // Activity feed, and again each time you come back to the tab or switch
+  // between the list and the calendar.
   const [listReady, setListReady] = useState(false);
   const listReadyRef = useRef(false);
-  const rise = usePageRise(useTabActive() && (listReady || calendarMode));
+  const tabActive = useTabActive();
+  // Closing a session brings the list back a moment before the header and tabs,
+  // so it stays unseen until they're in place; it used to show at the top of
+  // the screen and then drop.
+  const { headerHidden } = useHeaderScrollContext();
+  const listRise = usePageRise(tabActive && listReady && !calendarMode && !headerHidden);
+  const calendarRise = usePageRise(tabActive && !!calendarMode && !headerHidden);
   const [activeSessionExpanded, setActiveSessionExpanded] = useState(false);
   const [selectedDay, setSelectedDay] = useState<DaySession | null>(null);
   const [logModalVisible, setLogModalVisible] = useState(false);
@@ -413,7 +420,7 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
   async function openPresetPicker() {
     const presets = await getAllPresets();
     if (presets.length === 0) {
-      Alert.alert('No presets yet', 'Make one in Projects → Presets: a list of climbs you do every session, like a board warmup.');
+      Alert.alert('No presets yet', 'Make one in Projects → Presets: the climbs, hangs or lifts you do every session, like a board or hangboard warmup.');
       return;
     }
     setPresetPicker(presets);
@@ -462,13 +469,12 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
   const unlockDetailScroll = () => setClimbDragging(false);
 
   function saveSessionAsPreset(day: DaySession) {
-    // Climbs only (not hangs/lifts), in the order they were logged
+    // In the order they were logged
     const climbs = [...day.climbs]
-      .filter(c => c.type !== 'hangboard' && c.type !== 'lift')
       .sort((a, b) => a.date.localeCompare(b.date))
       .map(presetClimbFromClimb);
     if (climbs.length === 0) {
-      Alert.alert('Nothing to save', 'This session has no climbs to turn into a preset.');
+      Alert.alert('Nothing to save', 'This session has nothing to turn into a preset.');
       return;
     }
     setPresetDraft({ name: day.title?.trim() || '', climbs });
@@ -1171,9 +1177,9 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
                 style={[styles.pendingCard, { backgroundColor: colors.bgCard, borderColor: colors.border }]}
                 activeOpacity={0.7}
                 onPress={() => { setEditingClimb(undefined); setModalSessionId(activeSession.sessionId); setLoggingPending(p); setLogModalVisible(true); }}
-                accessibilityLabel={`Log ${p.grade} ${presetClimbTitle(p)}`}
+                accessibilityLabel={`Log ${presetBadge(p)} ${presetClimbTitle(p)}`}
               >
-                <GradeBadge grade={p.grade} outcome="attempt" colorOverride={colors.textMuted} />
+                <GradeBadge grade={presetBadge(p)} outcome="attempt" colorOverride={colors.textMuted} />
                 <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                   {p.holdColor ? <HoldColorDot colorId={p.holdColor} /> : null}
                   <Text style={[styles.pendingName, { color: colors.textSecondary }]} numberOfLines={1}>{presetClimbTitle(p)}</Text>
@@ -1487,7 +1493,7 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
           {displayClimbs.length > 0 && (
             <TouchableOpacity style={[styles.loadPresetBtn, styles.solidBtn, { backgroundColor: colors.bgElevated, marginTop: SPACING.sm, marginBottom: 0 }]} onPress={() => saveSessionAsPreset(day)}>
               <Ionicons name="bookmark-outline" size={16} color={colors.textPrimary} />
-              <Text style={[styles.loadPresetTxt, styles.solidBtnText, { color: colors.textPrimary }]}>Save climbs as preset</Text>
+              <Text style={[styles.loadPresetTxt, styles.solidBtnText, { color: colors.textPrimary }]}>Save as preset</Text>
             </TouchableOpacity>
           )}
           <TouchableOpacity
@@ -1635,7 +1641,7 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
         ) : activeSessionExpanded ? (
           ActiveSessionCard()
         ) : calendarMode ? (
-          <Animated.View style={rise}>
+          <Animated.View style={calendarRise}>
           <MiniCalendar
             inline
             visible
@@ -1655,7 +1661,7 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
                 <ActivityIndicator color={colors.accent} />
               </View>
             ) : (
-            <Animated.View style={rise}>
+            <Animated.View style={listRise}>
             <PhotoClipContext.Provider value={sessionsScrollRef}>
             <ScrollView
               ref={sessionsScrollRef}
@@ -1736,7 +1742,7 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
                   <View style={{ flex: 1 }}>
                     <Text style={[styles.pickerName, { color: colors.textPrimary }]} numberOfLines={1}>{p.name}</Text>
                     <Text style={[styles.pickerMeta, { color: colors.textMuted }]} numberOfLines={1}>
-                      {p.climbs.length} {p.climbs.length === 1 ? 'climb' : 'climbs'} · {p.climbs.map(c => c.grade).filter(Boolean).join(' · ')}
+                      {presetCount(p.climbs)} · {p.climbs.map(presetBadge).filter(Boolean).join(' · ')}
                     </Text>
                   </View>
                   <View style={[styles.pickerAdd, { backgroundColor: colors.accentSoft, borderColor: colors.accent }]}>

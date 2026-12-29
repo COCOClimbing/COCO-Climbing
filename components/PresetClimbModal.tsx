@@ -10,10 +10,11 @@ import { useTheme } from '../utils/ThemeContext';
 import { FONTS, SPACING, CLIMB_TYPES, HOLD_COLORS, ENVIRONMENTS, ClimbTypeId, HoldColorId, EnvironmentId } from '../utils/theme';
 import { generateId } from '../utils/storage';
 import { PresetClimb } from '../utils/presets';
+import { isTrainingClimb } from '../utils/sessionHelpers';
 import { Pill, Divider, HoldColorDot } from './UI';
 import GradePicker, { GradeSystem } from './GradePicker';
 
-// Add or edit one climb of a preset, on its own screen (like Log/Edit Climb).
+// Add or edit one climb, hang or lift of a preset, on its own screen (like Log/Edit Climb).
 // Nothing is stored here: the climb goes back to the preset editor, which
 // saves the preset when you tick it.
 
@@ -22,16 +23,19 @@ interface Props {
   onClose: () => void;
   onSave: (climb: PresetClimb) => void;
   onRemove?: () => void;
+  // A hang or lift (type and routine) instead of a climb
+  training?: boolean;
   // Editing this climb; without it the screen adds a new one
   climb?: PresetClimb;
   // Starting values for a new climb (e.g. the board from the climb before)
   defaults?: Partial<PresetClimb>;
 }
 
-const CLIMBING_TYPES = CLIMB_TYPES.filter(t => t.id !== 'hangboard' && t.id !== 'lift');
+const CLIMBING_TYPES = CLIMB_TYPES.filter(t => !isTrainingClimb({ type: t.id }));
+const TRAINING_TYPES = CLIMB_TYPES.filter(t => isTrainingClimb({ type: t.id }));
 const isBoulderType = (t: ClimbTypeId) => t === 'boulder' || t === 'board';
 
-export default function PresetClimbModal({ visible, onClose, onSave, onRemove, climb, defaults }: Props) {
+export default function PresetClimbModal({ visible, onClose, onSave, onRemove, climb, defaults, training }: Props) {
   const { colors } = useTheme();
   const [environment, setEnvironment] = useState<EnvironmentId>('indoor');
   const [climbType, setClimbType] = useState<ClimbTypeId>('board');
@@ -41,19 +45,21 @@ export default function PresetClimbModal({ visible, onClose, onSave, onRemove, c
   const [boardName, setBoardName] = useState('');
   const [boardAngle, setBoardAngle] = useState('');
   const [holdColor, setHoldColor] = useState<HoldColorId | undefined>();
+  const [routine, setRoutine] = useState('');
 
   useEffect(() => {
     if (!visible) return;
     const from = climb ?? defaults ?? {};
     setEnvironment(from.environment ?? 'indoor');
-    setClimbType(from.type ?? 'board');
+    setClimbType(from.type ?? (training ? 'hangboard' : 'board'));
     setGradeSystem((from.gradeSystem as GradeSystem) ?? 'v-scale');
     setGrade(from.grade ?? 'V3');
     setRouteName(climb?.routeName ?? '');
     setBoardName(from.boardName ?? '');
     setBoardAngle(from.boardAngle != null ? String(from.boardAngle) : '');
     setHoldColor(climb?.holdColor);
-  }, [visible, climb, defaults]);
+    setRoutine(climb?.routine ?? '');
+  }, [visible, climb, defaults, training]);
 
   function pickType(id: ClimbTypeId) {
     setClimbType(id);
@@ -64,6 +70,17 @@ export default function PresetClimbModal({ visible, onClose, onSave, onRemove, c
   const showHold = environment === 'indoor' && climbType !== 'board';
 
   function handleSave() {
+    if (training) {
+      onSave({
+        id: climb?.id ?? generateId(),
+        type: climbType,
+        environment,
+        grade: '',
+        gradeSystem: 'v-scale',
+        routine: routine.trim() || undefined,
+      });
+      return;
+    }
     if (gradeSystem === 'custom' && !grade.trim()) {
       Alert.alert('Enter a grade', 'Type the grade your gym uses, or pick another grade system.');
       return;
@@ -91,7 +108,7 @@ export default function PresetClimbModal({ visible, onClose, onSave, onRemove, c
             <PressGrow onPress={onClose} style={[ss.roundBtn, { backgroundColor: colors.bgCard }]} accessibilityLabel="Cancel">
               {pressed => <BoldIcon name="chevron-back" size={24} color={colors.textPrimary} weight={pressed ? 0.5 : 0} />}
             </PressGrow>
-            <Text style={[ss.title, { color: colors.textPrimary, fontFamily: FONTS.family.bold }]}>{climb ? 'Edit Climb' : 'Add Climb'}</Text>
+            <Text style={[ss.title, { color: colors.textPrimary, fontFamily: FONTS.family.bold }]}>{training ? (climb ? `Edit ${climbType === 'lift' ? 'Lift' : 'Hang'}` : 'Add Hang or Lift') : climb ? 'Edit Climb' : 'Add Climb'}</Text>
             <PressGrow onPress={handleSave} style={[ss.roundBtn, { backgroundColor: colors.accent }]} accessibilityLabel="Save">
               {pressed => (
                 <Svg width={24} height={24} viewBox="0 0 512 512">
@@ -102,6 +119,21 @@ export default function PresetClimbModal({ visible, onClose, onSave, onRemove, c
           </View>
 
           <ScrollView style={{ flex: 1 }} contentContainerStyle={ss.content} keyboardShouldPersistTaps="handled">
+            {training ? (<>
+              <Text style={[ss.label, { color: colors.textPrimary }]}>Type</Text>
+              <View style={ss.row}>
+                {TRAINING_TYPES.map(t => (
+                  <Pill solid key={t.id} label={t.label} selected={climbType === t.id} color={t.color} onPress={() => setClimbType(t.id)} />
+                ))}
+              </View>
+              <Divider />
+              <Text style={[ss.label, { color: colors.textPrimary }]}>Routine</Text>
+              <TextInput
+                style={[ss.input, ss.inputMulti, { backgroundColor: colors.bgElevated, color: colors.textPrimary, fontFamily: FONTS.family.regular }]}
+                placeholder="Sets, reps, hold types..." placeholderTextColor={colors.textMuted}
+                value={routine} onChangeText={setRoutine} multiline
+              />
+            </>) : (<>
             <Text style={[ss.label, { color: colors.textPrimary }]}>Environment</Text>
             <View style={ss.row}>
               {ENVIRONMENTS.map(env => (
@@ -174,6 +206,8 @@ export default function PresetClimbModal({ visible, onClose, onSave, onRemove, c
               </View>
             </>)}
 
+            </>)}
+
             {climb && onRemove && (
               <TouchableOpacity style={[ss.removeBtn, { backgroundColor: colors.bgElevated }]} onPress={onRemove}>
                 <Text style={[ss.removeTxt, { color: colors.danger, fontFamily: FONTS.family.semibold }]}>Remove from preset</Text>
@@ -201,6 +235,7 @@ const ss = StyleSheet.create({
   label: { fontSize: FONTS.sizes.lg, fontFamily: FONTS.family.bold, letterSpacing: -0.3, marginBottom: SPACING.md },
   row: { flexDirection: 'row', flexWrap: 'wrap' },
   input: { borderRadius: 10, fontSize: FONTS.sizes.md, padding: SPACING.md },
+  inputMulti: { minHeight: 140, textAlignVertical: 'top' },
   swatchWrap: { borderWidth: 3, borderRadius: 24, padding: 2, marginRight: SPACING.xs, marginBottom: SPACING.xs },
   removeBtn: { borderRadius: 10, padding: SPACING.md, alignItems: 'center', marginTop: SPACING.xl },
   removeTxt: { fontSize: FONTS.sizes.md },

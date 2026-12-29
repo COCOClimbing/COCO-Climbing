@@ -1,10 +1,12 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from './supabase';
 import { generateId, getCloudUserId } from './storage';
-import { Climb, ClimbTypeId, EnvironmentId, HoldColorId, StyleId } from './theme';
+import { Climb, CLIMB_TYPES, ClimbTypeId, EnvironmentId, HoldColorId, StyleId } from './theme';
+import { isTrainingClimb } from './sessionHelpers';
 
 // ─── Climb presets ───────────────────────────────────────────────────────────
-// A preset is a saved, ordered list of climbs (e.g. a board warmup). Loading
+// A preset is a saved, ordered list of climbs, hangs and lifts (e.g. a board or
+// hangboard warmup). Loading
 // one into a session adds its climbs as grey placeholders. A placeholder is NOT
 // a climb: it never reaches stats, the feed, achievements or the climbs table.
 // Logging it saves a normal climb and removes the placeholder.
@@ -23,6 +25,7 @@ export interface PresetClimb {
   boardAngle?: number;
   holdColor?: HoldColorId;
   styles?: StyleId[];
+  routine?: string; // hangboard/lift only; those have no grade ('')
 }
 
 export interface ClimbPreset {
@@ -91,6 +94,7 @@ export function presetClimbFromClimb(c: Climb): PresetClimb {
     boardAngle: c.boardAngle,
     holdColor: c.holdColor,
     styles: c.styles?.length ? c.styles : undefined,
+    routine: isTrainingClimb(c) ? c.routine : undefined,
   };
 }
 
@@ -106,7 +110,24 @@ export function prefillFromPending(p: PresetClimb): Partial<Climb> {
     boardAngle: p.boardAngle,
     holdColor: p.holdColor,
     styles: p.styles ?? [],
+    routine: p.routine,
   };
+}
+
+const typeLabel = (type: ClimbTypeId) => CLIMB_TYPES.find(t => t.id === type)?.label ?? '';
+
+// What the badge says: the grade, or "Hangboard" / "Lift"
+export const presetBadge = (c: PresetClimb) => isTrainingClimb(c) ? typeLabel(c.type) : c.grade;
+
+// "2 climbs", "1 hang", "3 climbs + 1 hang + 1 lift"
+export function presetCount(climbs: PresetClimb[]): string {
+  const part = (n: number, word: string) => n ? `${n} ${word}${n === 1 ? '' : 's'}` : '';
+  const of = (type: ClimbTypeId) => climbs.filter(c => c.type === type).length;
+  return [
+    part(climbs.filter(c => !isTrainingClimb(c)).length, 'climb'),
+    part(of('hangboard'), 'hang'),
+    part(of('lift'), 'lift'),
+  ].filter(Boolean).join(' + ') || '0 climbs';
 }
 
 // ─── Placeholders in a session ───────────────────────────────────────────────

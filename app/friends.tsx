@@ -230,6 +230,7 @@ function FriendDetailView({
   onUnblock,
   colors,
   onViewProfile,
+  slidesIn,
 }: {
   friend: FriendProfile;
   onBack: () => void;
@@ -238,6 +239,7 @@ function FriendDetailView({
   onUnblock?: (friendId: string) => void;
   colors: any;
   onViewProfile?: (friend: FriendProfile) => void;
+  slidesIn?: boolean; // shown in a PushScreen, which already slides it in
 }) {
   const { user, avatarUrl, localAvatarUri } = useAuth();
   const myAvatar = localAvatarUri ?? avatarUrl;
@@ -259,6 +261,9 @@ function FriendDetailView({
   const [climbs, setClimbs] = useState<any[]>([]);
   const [counts, setCounts] = useState<FriendCounts>({ followers: 0, following: 0 });
   const [loadingClimbs, setLoadingClimbs] = useState(true);
+  // The page eases up as it opens, then the stats and sessions once they've loaded
+  const rise = usePageRise(true);
+  const statsRise = usePageRise(!loadingClimbs);
   const [friendStatus, setFriendStatus] = useState<'none' | 'pending_sent' | 'pending_received' | 'accepted'>('none');
   const [friendStatusLoaded, setFriendStatusLoaded] = useState(false);
   const [followsYou, setFollowsYou] = useState(false);
@@ -655,7 +660,7 @@ function FriendDetailView({
     <View {...edgeSwipe} style={[detailStyles.container, { backgroundColor: colors.bg }]}>
 
       {/* Swipe sideways to move between Progress / Sessions / Gallery */}
-      <View style={{ flex: 1 }} {...tabSwipe.panHandlers}>
+      <Animated.View style={slidesIn ? { flex: 1 } : rise} {...tabSwipe.panHandlers}>
       <PhotoClipContext.Provider value={scrollRef}>
       <ScrollView
         ref={scrollRef}
@@ -758,7 +763,7 @@ function FriendDetailView({
             </Text>
           </View>
         ) : (
-          <>
+          <Animated.View style={[statsRise, { flex: undefined }]}>
           <View style={[detailStyles.statsWrapper, { marginBottom: SPACING.sm }]}>
 
             {/* ── This Month ── */}
@@ -894,11 +899,11 @@ function FriendDetailView({
           </View>
           )}
           </Animated.View>
-          </>
+          </Animated.View>
         )}
       </ScrollView>
       </PhotoClipContext.Provider>
-      </View>
+      </Animated.View>
 
       {/* The profile scrolls up under the status bar, like the main tabs. */}
       <StatusBarFade />
@@ -968,6 +973,7 @@ function FriendDetailView({
               onBack={() => setListSheetProfile(null)}
               colors={colors}
               onViewProfile={setListSheetProfile}
+              slidesIn
             />
           )}
         </PushScreen>
@@ -2972,6 +2978,7 @@ export default function FriendsScreen() {
               friend={shownFriendsProfile}
               onBack={() => setFriendsProfile(null)}
               onViewProfile={setFriendsProfile}
+              slidesIn
               isBlocked={blockedIds.includes(shownFriendsProfile.id)}
               onBlock={async (friendId) => {
                 try {
