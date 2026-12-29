@@ -533,7 +533,7 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
     await load();
   }
 
-  // End Session: if the title or notes are blank, ask for them first (Skip ends as-is)
+  // End Session: if the title or notes are blank, ask for them first (Back returns to the session)
   async function requestEndSession() {
     // Nothing logged (no climbs, hangs or lifts): discard the session instead of posting it
     if (activeSessionId && activeSession && activeSession.climbs.length === 0) {
@@ -563,11 +563,6 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
       await handleSaveActiveSessionMeta(activeSession.sessionId, notes, activeFriends, activeLocation, activeMediaItems, title);
     }
     await finishActiveSession();
-  }
-
-  function skipFromPrompt() {
-    setEndPrompt(null);
-    finishActiveSession();
   }
 
   async function handlePickActiveSessionMedia(sessionId: string, currentMediaItems: { uri: string; type: 'photo' | 'video' }[], setMediaItems: React.Dispatch<React.SetStateAction<{ uri: string; type: 'photo' | 'video' }[]>>, notes: string, friends: { id: string; name: string }[], location: string) {
@@ -1817,8 +1812,8 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
               </View>
 
               <View style={styles.detailActions}>
-                <TouchableOpacity style={[styles.secondaryBtn, { borderColor: colors.border, flex: 1 }]} onPress={skipFromPrompt} activeOpacity={0.7}>
-                  <Text style={[styles.secondaryBtnText, { color: colors.textSecondary }]}>Skip</Text>
+                <TouchableOpacity style={[styles.secondaryBtn, { borderColor: colors.border, flex: 1 }]} onPress={() => setEndPrompt(null)} activeOpacity={0.7}>
+                  <Text style={[styles.secondaryBtnText, { color: colors.textSecondary }]}>Back</Text>
                 </TouchableOpacity>
                 <TouchableOpacity style={[styles.logClimbBtn, { backgroundColor: colors.accent, flex: 1 }]} onPress={saveAndEndFromPrompt} activeOpacity={0.8}>
                   <Text style={styles.logClimbBtnText}>Save & End</Text>
