@@ -13,7 +13,6 @@ import {
   Share,
   Animated,
 } from 'react-native';
-import ProfileTotals from '../components/stats/ProfileTotals';
 import GradeChart, { GradePoint } from '../components/GradeChart';
 import * as ImagePicker from 'expo-image-picker';
 import ImageCropPicker from 'react-native-image-crop-picker';
@@ -26,9 +25,9 @@ import { upsertProfile } from '../utils/cloudSync';
 import { uploadMedia } from '../utils/mediaUpload';
 import { supabase } from '../utils/supabase';
 import { getFriendCounts, getFollowing, getFollowers, FriendProfile } from '../utils/friendsApi';
-import { FONTS, SPACING, Climb } from '../utils/theme';
+import { FONTS, SPACING, Climb, convertGrade, GRADE_DIFFICULTY } from '../utils/theme';
 import { isTrainingClimb } from '../utils/sessionHelpers';
-import { gradeScore, Discipline, topScoresAverage, CHART_STYLES, ChartStyle, ChartStyleSeries, chartStyleOf, chartStyleCounts, chartStylesWithData } from '../utils/gradeUtils';
+import { gradeScore, isCustomGrade, Discipline, topScoresAverage, CHART_STYLES, ChartStyle, ChartStyleSeries, chartStyleOf, chartStyleCounts, chartStylesWithData } from '../utils/gradeUtils';
 import { getAllClimbs, getAllSessions, getValidActiveSessionId, getPreferredDisplayGrades, savePreferredDisplayGrades, requestSessionsCalendar } from '../utils/storage';
 import { getMyGalleryPhotos } from '../utils/gallery';
 import { useTabSwipe } from '../utils/useTabSwipe';
@@ -157,6 +156,28 @@ export default function AccountScreen() {
     const climbsOnly = climbs.filter(c => !isTrainingClimb(c));
     const sends = climbsOnly.filter(c => c.outcome === 'send' || c.outcome === 'flash');
 
+    const GRADED_TYPES = [
+      { id: 'boulder',  label: 'Boulder' },
+      { id: 'top_rope', label: 'Top Rope' },
+      { id: 'sport',    label: 'Sport' },
+      { id: 'trad',     label: 'Trad' },
+      { id: 'board',    label: 'Board' },
+    ] as const;
+
+    const hardestByType: HardestByType[] = GRADED_TYPES.map(({ id, label }) => {
+      const typeSends = sends.filter(c => c.type === id && !isCustomGrade(c.gradeSystem));
+      if (typeSends.length === 0) return { label, grade: null, gradeSystem: null };
+      const preferredSys = id === 'boulder' || id === 'board' ? boulderSys : ropeSys;
+      const best = typeSends
+        .map(c => ({ converted: convertGrade(c.grade, c.gradeSystem, preferredSys) }))
+        .sort((a, b) => {
+          const da = GRADE_DIFFICULTY[preferredSys]?.[a.converted] ?? 0;
+          const db = GRADE_DIFFICULTY[preferredSys]?.[b.converted] ?? 0;
+          return db - da;
+        })[0];
+      return { label, grade: best?.converted ?? null, gradeSystem: preferredSys };
+    });
+
     // Avg of each session's 3 hardest sends, one series per climb type;
     // every session, oldest first.
     const recentSessions = [...sessions].sort((a, b) => a.date.localeCompare(b.date));
@@ -179,6 +200,7 @@ export default function AccountScreen() {
       totalSessions: sessions.length,
       totalClimbs: climbsOnly.length,
       totalSends: sends.length,
+      hardestByType,
       chartSeries,
       styleCounts,
       chartLabelSys: { boulder: boulderSys, rope: ropeSys },
@@ -719,6 +741,12 @@ export default function AccountScreen() {
 // ─── Grade helpers ────────────────────────────────────────────────────────────
 
 // ─── Stats section component ──────────────────────────────────────────────────
+interface HardestByType {
+  label: string;   // e.g. "Boulder", "Sport"
+  grade: string | null;
+  gradeSystem: string | null;
+}
+
 interface ClimbStatsData {
   thisMonthClimbs: number;
   thisMonthSessions: number;
@@ -726,6 +754,7 @@ interface ClimbStatsData {
   totalSessions: number;
   totalClimbs: number;
   totalSends: number;
+  hardestByType: HardestByType[];
   chartSeries: ChartStyleSeries<GradePoint>;
   styleCounts: Partial<Record<ChartStyle, number>>;
   chartLabelSys: Record<Discipline, string>;
@@ -734,7 +763,7 @@ interface ClimbStatsData {
 // part "month" is the Last 30 Days block above the profile's toggle; part
 // "progress" is everything shown under its Progress tab.
 function ClimbStatsSection({ stats, colors, part }: { stats: ClimbStatsData; colors: any; part: 'month' | 'progress' }) {
-  const { thisMonthClimbs, thisMonthSessions, thisMonthSends, totalSessions, totalClimbs, totalSends, chartSeries, styleCounts, chartLabelSys } = stats;
+  const { thisMonthClimbs, thisMonthSessions, thisMonthSends, totalSessions, totalClimbs, totalSends, hardestByType, chartSeries, styleCounts, chartLabelSys } = stats;
   const showChart = chartStylesWithData(chartSeries).length > 0;
 
   if (part === 'month') return (
@@ -774,8 +803,41 @@ function ClimbStatsSection({ stats, colors, part }: { stats: ClimbStatsData; col
         </View>
       )}
 
-      {showChart && <View style={[statStyles.divider, { backgroundColor: colors.border }]} />}
-      <ProfileTotals sessions={totalSessions} climbs={totalClimbs} sends={totalSends} colors={colors} />
+      {/* Hardest All Time */}
+      <>
+        {showChart && <View style={[statStyles.divider, { backgroundColor: colors.border }]} />}
+        <View style={statStyles.sectionLabelRow}>
+          <Text style={[statStyles.sectionLabel, { color: colors.textPrimary }]}>HARDEST SENDS</Text>
+        </View>
+        <View style={statStyles.hardestRow}>
+          {hardestByType.map(({ label, grade }) => (
+            <View key={label} style={statStyles.hardestItem}>
+              <Text style={[statStyles.hardestLabel, { color: colors.textMuted }]}>{label}</Text>
+              <Text style={[statStyles.hardestGrade, { color: grade ? colors.accent : colors.textMuted }]}>
+                {grade ?? 'N/A'}
+              </Text>
+            </View>
+          ))}
+        </View>
+      </>
+      <>
+        <View style={[statStyles.divider, { backgroundColor: colors.border }]} />
+        <View style={statStyles.sectionLabelRow}>
+          <Text style={[statStyles.sectionLabel, { color: colors.textPrimary }]}>TOTALS</Text>
+        </View>
+        <View style={statStyles.hardestRow}>
+          {[
+            { label: 'Sessions', value: totalSessions },
+            { label: 'Climbs',   value: totalClimbs },
+            { label: 'Sends',    value: totalSends },
+          ].map(({ label, value }) => (
+            <View key={label} style={statStyles.hardestItem}>
+              <Text style={[statStyles.hardestLabel, { color: colors.textMuted }]}>{label}</Text>
+              <Text style={[statStyles.hardestGrade, { color: colors.textPrimary }]}>{value}</Text>
+            </View>
+          ))}
+        </View>
+      </>
     </View>
   );
 }
@@ -815,6 +877,28 @@ const statStyles = StyleSheet.create({
   divider: {
     height: StyleSheet.hairlineWidth,
     marginBottom: SPACING.lg,
+  },
+  hardestRow: {
+    flexDirection: 'column',
+    gap: SPACING.sm,
+    marginBottom: SPACING.lg,
+    alignSelf: 'flex-start',
+    minWidth: 180,
+  },
+  hardestItem: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: SPACING.lg,
+  },
+  hardestGrade: {
+    fontSize: FONTS.sizes.xl,
+    fontFamily: FONTS.family.heavy,
+    letterSpacing: -0.5,
+  },
+  hardestLabel: {
+    fontSize: FONTS.sizes.sm,
+    fontFamily: FONTS.family.regular,
+    width: 96,
   },
 });
 
