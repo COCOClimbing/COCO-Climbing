@@ -449,9 +449,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: SPACING.lg, paddingVertical: SPACING.md, borderBottomWidth: 1,
   },
   topBtn: { borderRadius: 10, paddingHorizontal: SPACING.md, paddingVertical: SPACING.sm },
-  // Same switch as All time / 30 days on Stats
-  segment: { flexDirection: 'row', borderRadius: 999, padding: 3 },
-  segmentBtn: { paddingHorizontal: SPACING.md, paddingVertical: 6, borderRadius: 999 },
+  // Corners match the buttons beside it (Past, + Add)
+  segment: { flexDirection: 'row', borderRadius: 10, padding: 3 },
+  segmentBtn: { paddingHorizontal: SPACING.md, paddingVertical: 6, borderRadius: 7 },
   segmentTxt: { fontSize: FONTS.sizes.sm, fontFamily: FONTS.family.semibold },
   topBtnTxt: { fontSize: FONTS.sizes.sm, fontFamily: FONTS.family.semibold },
   list: { padding: SPACING.lg },

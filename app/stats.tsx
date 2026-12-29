@@ -571,8 +571,8 @@ const ss = StyleSheet.create({
   small: { fontSize: FONTS.sizes.xs, fontFamily: FONTS.family.regular },
   empty: { fontSize: FONTS.sizes.sm, fontFamily: FONTS.family.regular, textAlign: 'center', paddingVertical: SPACING.xl },
 
-  range: { flexDirection: 'row', alignSelf: 'center', borderRadius: 999, padding: 3, marginBottom: SPACING.lg },
-  rangeBtn: { paddingHorizontal: SPACING.xl, paddingVertical: 8, borderRadius: 999 },
+  range: { flexDirection: 'row', alignSelf: 'center', borderRadius: 10, padding: 3, marginBottom: SPACING.lg },
+  rangeBtn: { paddingHorizontal: SPACING.xl, paddingVertical: 8, borderRadius: 7 },
   rangeText: { fontSize: FONTS.sizes.sm, fontFamily: FONTS.family.semibold },
 
   totals: { flexDirection: 'row', alignItems: 'center', paddingVertical: SPACING.sm },
