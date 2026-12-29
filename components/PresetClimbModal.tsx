@@ -102,57 +102,61 @@ export default function PresetClimbModal({ visible, onClose, onSave, onRemove, c
           </View>
 
           <ScrollView style={{ flex: 1 }} contentContainerStyle={ss.content} keyboardShouldPersistTaps="handled">
-            <Text style={[ss.label, { color: colors.textMuted }]}>ENVIRONMENT</Text>
+            <Text style={[ss.label, { color: colors.textPrimary }]}>Environment</Text>
             <View style={ss.row}>
               {ENVIRONMENTS.map(env => (
-                <Pill key={env.id} label={env.label} selected={environment === env.id} onPress={() => setEnvironment(env.id)} />
+                <Pill solid key={env.id} label={env.label} selected={environment === env.id} onPress={() => setEnvironment(env.id)} />
               ))}
             </View>
+            <Divider />
 
-            <Text style={[ss.label, { color: colors.textMuted }]}>TYPE</Text>
+            <Text style={[ss.label, { color: colors.textPrimary }]}>Type</Text>
             <View style={ss.row}>
               {CLIMBING_TYPES.map(ct => (
-                <Pill key={ct.id} label={ct.label} selected={climbType === ct.id} onPress={() => pickType(ct.id)} />
+                <Pill solid key={ct.id} label={ct.label} selected={climbType === ct.id} color={ct.color} onPress={() => pickType(ct.id)} />
               ))}
             </View>
+            <Divider />
 
             {climbType === 'board' && (<>
-              <Text style={[ss.label, { color: colors.textMuted }]}>BOARD</Text>
+              <Text style={[ss.label, { color: colors.textPrimary }]}>Board</Text>
               <View style={{ flexDirection: 'row', gap: SPACING.sm }}>
                 <TextInput
-                  style={[ss.input, { flex: 2, backgroundColor: colors.bgCard, borderColor: colors.border, color: colors.textPrimary, fontFamily: FONTS.family.regular }]}
+                  style={[ss.input, { flex: 2, backgroundColor: colors.bgElevated, color: colors.textPrimary, fontFamily: FONTS.family.regular }]}
                   placeholder="Board (e.g. Kilter)" placeholderTextColor={colors.textMuted}
                   value={boardName} onChangeText={setBoardName}
                 />
                 <TextInput
-                  style={[ss.input, { flex: 1, backgroundColor: colors.bgCard, borderColor: colors.border, color: colors.textPrimary, fontFamily: FONTS.family.regular }]}
+                  style={[ss.input, { flex: 1, backgroundColor: colors.bgElevated, color: colors.textPrimary, fontFamily: FONTS.family.regular }]}
                   placeholder="Angle°" placeholderTextColor={colors.textMuted} keyboardType="number-pad"
                   value={boardAngle} onChangeText={setBoardAngle}
                 />
               </View>
+              <Divider />
             </>)}
 
-            <Text style={[ss.label, { color: colors.textMuted }]}>{climbType === 'board' ? 'PROBLEM NAME (optional)' : 'ROUTE NAME (optional)'}</Text>
+            <Text style={[ss.label, { color: colors.textPrimary }]}>{climbType === 'board' ? 'Problem name' : 'Route name'}</Text>
             <TextInput
-              style={[ss.input, { backgroundColor: colors.bgCard, borderColor: colors.border, color: colors.textPrimary, fontFamily: FONTS.family.regular }]}
-              placeholder={climbType === 'board' ? 'e.g. Pockets of joy' : 'e.g. The blue arete'}
+              style={[ss.input, { backgroundColor: colors.bgElevated, color: colors.textPrimary, fontFamily: FONTS.family.regular }]}
+              placeholder={climbType === 'board' ? 'Optional, e.g. Pockets of joy' : 'Optional, e.g. The blue arete'}
               placeholderTextColor={colors.textMuted}
               value={routeName} onChangeText={setRouteName}
             />
             <Divider />
 
-            <Text style={[ss.label, { color: colors.textMuted }]}>GRADE</Text>
+            <Text style={[ss.label, { color: colors.textPrimary }]}>Grade</Text>
             <GradePicker
               gradeSystem={gradeSystem}
               selected={grade}
               onSystemChange={setGradeSystem}
               onChange={setGrade}
               isBoulder={isBoulderType(climbType)}
+              solidColor={CLIMB_TYPES.find(t => t.id === climbType)?.color ?? colors.accent}
             />
 
             {showHold && (<>
               <Divider />
-              <Text style={[ss.label, { color: colors.textMuted }]}>HOLD COLOR (optional)</Text>
+              <Text style={[ss.label, { color: colors.textPrimary }]}>Hold color</Text>
               <View style={ss.row}>
                 {HOLD_COLORS.map(h => {
                   const selected = holdColor === h.id;
@@ -171,8 +175,8 @@ export default function PresetClimbModal({ visible, onClose, onSave, onRemove, c
             </>)}
 
             {climb && onRemove && (
-              <TouchableOpacity style={[ss.removeBtn, { borderColor: colors.border }]} onPress={onRemove}>
-                <Text style={[ss.removeTxt, { color: colors.danger, fontFamily: FONTS.family.medium }]}>Remove from preset</Text>
+              <TouchableOpacity style={[ss.removeBtn, { backgroundColor: colors.bgElevated }]} onPress={onRemove}>
+                <Text style={[ss.removeTxt, { color: colors.danger, fontFamily: FONTS.family.semibold }]}>Remove from preset</Text>
               </TouchableOpacity>
             )}
           </ScrollView>
@@ -194,10 +198,10 @@ const ss = StyleSheet.create({
   },
   title: { fontSize: FONTS.sizes.lg },
   content: { padding: SPACING.lg, paddingBottom: SPACING.xl * 3 },
-  label: { fontSize: FONTS.sizes.xs, letterSpacing: 1.5, marginBottom: SPACING.md },
-  row: { flexDirection: 'row', flexWrap: 'wrap', marginBottom: SPACING.md },
-  input: { borderRadius: 10, borderWidth: 1, fontSize: FONTS.sizes.md, padding: SPACING.md, marginBottom: SPACING.lg },
+  label: { fontSize: FONTS.sizes.lg, fontFamily: FONTS.family.bold, letterSpacing: -0.3, marginBottom: SPACING.md },
+  row: { flexDirection: 'row', flexWrap: 'wrap' },
+  input: { borderRadius: 10, fontSize: FONTS.sizes.md, padding: SPACING.md },
   swatchWrap: { borderWidth: 3, borderRadius: 24, padding: 2, marginRight: SPACING.xs, marginBottom: SPACING.xs },
-  removeBtn: { borderRadius: 10, borderWidth: 1, padding: SPACING.md, alignItems: 'center', marginTop: SPACING.xl },
+  removeBtn: { borderRadius: 10, padding: SPACING.md, alignItems: 'center', marginTop: SPACING.xl },
   removeTxt: { fontSize: FONTS.sizes.md },
 });
