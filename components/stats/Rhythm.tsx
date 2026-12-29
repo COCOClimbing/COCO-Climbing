@@ -167,7 +167,7 @@ const styles = StyleSheet.create({
   nav: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: SPACING.md },
   navTitle: { fontSize: FONTS.sizes.sm, fontFamily: FONTS.family.semibold },
   week: { flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: ROW_GAP },
-  // Runs to the card's edges, so weeks slide out under them
+  // Runs to the screen's edges, so weeks slide out under them
   window: { height: 6 * (ROW_H + ROW_GAP), marginHorizontal: -SPACING.lg, overflow: 'hidden' },
   page: { position: 'absolute', top: 0, paddingHorizontal: SPACING.lg },
   weekLabelBox: { width: 46 },

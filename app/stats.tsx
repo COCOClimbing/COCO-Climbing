@@ -2,7 +2,7 @@ import React, { useEffect, useState, useMemo, useCallback, useRef } from 'react'
 import { View, Text, StyleSheet, ScrollView, useWindowDimensions, TouchableOpacity, Modal, SafeAreaView, ActivityIndicator, NativeScrollEvent, NativeSyntheticEvent } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import Svg, { Path } from 'react-native-svg';
-import StatCard from '../components/StatCard';
+import StatSection from '../components/StatSection';
 import PressGrow from '../components/PressGrow';
 import BoldIcon from '../components/BoldIcon';
 import { FONTS, SPACING, Climb, CLIMB_TYPES, CLIMB_STYLES, getGradeDifficulty, convertGrade } from '../utils/theme';
@@ -354,8 +354,7 @@ export default function StatsScreen() {
   const { host, track } = useRevealHost();
   const onScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => { headerScroll(e); track(e); }, [headerScroll, track]);
   const { width } = useWindowDimensions();
-  const cardW = width - SPACING.lg * 2;
-  const innerW = cardW - SPACING.lg * 2;
+  const innerW = width - SPACING.lg * 2;
 
   if (loading) {
     return (
@@ -416,7 +415,7 @@ export default function StatsScreen() {
         </View>
 
         <Reveal host={host}>{shown => (
-          <StatCard colors={colors}>
+          <StatSection first colors={colors}>
             <View style={ss.totals}>
               {totals.map((t, i) => (
                 <React.Fragment key={t.label}>
@@ -428,59 +427,59 @@ export default function StatsScreen() {
                 </React.Fragment>
               ))}
             </View>
-          </StatCard>
+          </StatSection>
         )}</Reveal>
 
         {gradedType && (
           <Reveal host={host}>{shown => (
-            <StatCard colors={colors}>
+            <StatSection colors={colors}>
               {cardHead('Your grade wall', typePicker)}
               {wall.length > 0
                 ? <GradeWall key={`${range}-${gradedType}`} rows={wall} run={shown} color={CLIMB_TYPES.find(t => t.id === gradedType)?.color ?? colors.accent} colors={colors} />
                 : <Text style={[ss.empty, { color: colors.textSecondary }]}>Nothing logged in the last 30 days</Text>}
-            </StatCard>
+            </StatSection>
           )}</Reveal>
         )}
 
         {inRange.hardest.length > 0 && (
           <Reveal host={host}>{shown => (
-            <StatCard colors={colors}>
+            <StatSection colors={colors}>
               {cardHead('Hardest sends')}
               <HardestHolds
                 items={inRange.hardest.map(h => ({ ...h, onPress: h.sessionId ? () => navigateToSession(h.sessionId) : undefined }))}
                 run={shown} width={innerW} colors={colors}
               />
-            </StatCard>
+            </StatSection>
           )}</Reveal>
         )}
 
         {inRange.styles.length > 0 && (
           <Reveal host={host}>{shown => (
-            <StatCard colors={colors}>
+            <StatSection colors={colors}>
               {cardHead('Climbing DNA')}
               <ClimbingDNA stats={inRange.styles} axisOrder={CLIMB_STYLES.map(s => s.id)} run={shown} width={innerW} colors={colors} onPress={setSelectedStyle} />
-            </StatCard>
+            </StatSection>
           )}</Reveal>
         )}
 
         {inRange.types.length > 0 && (
           <Reveal host={host}>{shown => (
-            <StatCard colors={colors}>
+            <StatSection colors={colors}>
               {cardHead('Your climbing mix')}
               <ClimbMix items={inRange.types} indoor={inRange.indoor} outdoor={inRange.outdoor} run={shown} colors={colors} onPress={setSelectedType} />
-            </StatCard>
+            </StatSection>
           )}</Reveal>
         )}
 
-        {/* From here down the cards ignore the All time / 30 days switch */}
+        {/* From here down the sections ignore the All time / 30 days switch */}
         {gradedType && (
           <Reveal host={host}>{shown => (
-            <StatCard colors={colors}>
+            <StatSection colors={colors}>
               {cardHead('Progression', typePicker)}
               {progress.route.steps.length > 0 ? (
                 <>
                   <View style={{ marginHorizontal: -SPACING.lg }}>
-                    <SummitRoute key={gradedType} route={progress.route} run={shown} width={cardW} dark={mode === 'dark'} colors={colors} />
+                    <SummitRoute key={gradedType} route={progress.route} run={shown} width={width} dark={mode === 'dark'} colors={colors} />
                   </View>
                   <View style={ss.tiles}>
                     {progress.bests.map(b => (
@@ -495,14 +494,14 @@ export default function StatsScreen() {
               ) : (
                 <Text style={[ss.empty, { color: colors.textSecondary }]}>Your first send starts the route</Text>
               )}
-            </StatCard>
+            </StatSection>
           )}</Reveal>
         )}
 
         <Reveal host={host}>{shown => (
-          <StatCard colors={colors}>
+          <StatSection colors={colors}>
             {cardHead('Your rhythm')}
-            <HeatCalendar climbsByDay={overall.climbsByDay} activeDates={activeDates} run={shown} width={cardW} colors={colors} />
+            <HeatCalendar climbsByDay={overall.climbsByDay} activeDates={activeDates} run={shown} width={width} colors={colors} />
             <View style={ss.tiles}>
               {sessionTiles.map(t => (
                 <View key={t.label} style={[ss.tile, ss.tileHalf, { backgroundColor: colors.bgElevated }]}>
@@ -511,22 +510,22 @@ export default function StatsScreen() {
                 </View>
               ))}
             </View>
-          </StatCard>
+          </StatSection>
         )}</Reveal>
 
         <Reveal host={host}>{shown => (
-          <StatCard colors={colors}>
+          <StatSection colors={colors}>
             <StreakTrack streak={overall.streak} run={shown} colors={colors} />
-          </StatCard>
+          </StatSection>
         )}</Reveal>
 
         {overall.favSpot && (
           <Reveal host={host}>{() => (
-            <StatCard colors={colors}>
+            <StatSection colors={colors}>
               <View style={[ss.spot, { backgroundColor: colors.accent }]}>
-                <Svg width={cardW} height={132} style={ss.spotHolds}>
+                <Svg width={innerW} height={132} style={ss.spotHolds}>
                   {SPOT_HOLDS.map(([x, y, scale, turn], i) => (
-                    <Path key={i} d={HOLD_PATHS[i % HOLD_PATHS.length]} fill="#fff" fillOpacity={0.16} transform={`translate(${x * cardW} ${y}) rotate(${turn}) scale(${scale})`} />
+                    <Path key={i} d={HOLD_PATHS[i % HOLD_PATHS.length]} fill="#fff" fillOpacity={0.16} transform={`translate(${x * innerW} ${y}) rotate(${turn}) scale(${scale})`} />
                   ))}
                 </Svg>
                 <View style={ss.spotTop}>
@@ -536,7 +535,7 @@ export default function StatsScreen() {
                 <Text style={ss.spotName} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.7}>{overall.favSpot![0]}</Text>
                 <Text style={ss.spotLabel}>{overall.favSpot![1]} {overall.favSpot![1] === 1 ? 'climb' : 'climbs'} here</Text>
               </View>
-            </StatCard>
+            </StatSection>
           )}</Reveal>
         )}
       </ScrollView>
@@ -586,8 +585,8 @@ const ss = StyleSheet.create({
   tileHalf: { flexBasis: '45%' },
   tileNum: { fontSize: FONTS.sizes.xl, fontFamily: FONTS.family.heavy, letterSpacing: -0.5 },
 
-  spot: { margin: -SPACING.lg, borderRadius: 16, padding: SPACING.lg, minHeight: 132, justifyContent: 'flex-end', gap: 4, overflow: 'hidden' },
-  // Pinned to the bottom, so the cut-off holds meet the edge when a long name makes the card taller
+  spot: { borderRadius: 16, padding: SPACING.lg, minHeight: 132, justifyContent: 'flex-end', gap: 4, overflow: 'hidden' },
+  // Pinned to the bottom, so the cut-off holds meet the edge when a long name makes the block taller
   spotHolds: { position: 'absolute', left: 0, bottom: 0 },
   spotTop: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   spotLabel: { color: '#fff', fontSize: FONTS.sizes.sm, fontFamily: FONTS.family.medium },
