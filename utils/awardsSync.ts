@@ -15,6 +15,7 @@ import { computeAchievements, awardIdsBySession, AWARD_RULES_VERSION } from './a
 
 type AwardMap = Record<string, string[]>;
 const CHUNK = 500;
+const STALE = ['__stale__'];  // matches no real awards, so the row is rewritten or deleted
 
 const snapshotKey = (uid: string) => `@coco_awards_synced_v${AWARD_RULES_VERSION}_${uid}`;
 const same = (a?: string[], b?: string[]) => !!a && !!b && a.length === b.length && a.every((x, i) => x === b[i]);
@@ -45,7 +46,7 @@ async function runSync() {
   if (!prev) {
     const { data, error } = await supabase.from('session_awards').select('session_id, awards').eq('user_id', uid);
     if (error) return;  // table missing or offline: try again next time
-    prev = Object.fromEntries((data ?? []).map((r: any) => [r.session_id, ['__stale__']]));
+    prev = Object.fromEntries((data ?? []).map((r: any) => [r.session_id, STALE]));
   }
 
   const now = new Date().toISOString();
@@ -53,6 +54,19 @@ async function runSync() {
     .filter(([sid, ids]) => !same(prev![sid], ids))
     .map(([sid, ids]) => ({ session_id: sid, user_id: uid, awards: ids, rules_version: AWARD_RULES_VERSION, updated_at: now }));
   const deletes = Object.keys(prev).filter(sid => !next[sid]);
+
+  if (upserts.length === 0 && deletes.length === 0) {
+    if (!raw) await AsyncStorage.setItem(snapshotKey(uid), JSON.stringify(next));
+    return;
+  }
+
+  // Before writing, note which rows are about to change. A write can reach the
+  // server and still look failed here (reply lost, app closed); without this
+  // the phone wouldn't know the row exists and could never take it back.
+  const pending: AwardMap = { ...prev };
+  for (const u of upserts) pending[u.session_id] = STALE;
+  for (const sid of deletes) pending[sid] = STALE;
+  await AsyncStorage.setItem(snapshotKey(uid), JSON.stringify(pending));
 
   for (let i = 0; i < upserts.length; i += CHUNK) {
     const { error } = await supabase.from('session_awards').upsert(upserts.slice(i, i + CHUNK), { onConflict: 'session_id' });

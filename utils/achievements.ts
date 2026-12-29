@@ -319,7 +319,8 @@ export function describeUnlock(
 
 // Bump when a rule or threshold changes, so every phone rewrites its stored
 // awards once (utils/awardsSync.ts). 2 = High Volume at 20+ climbs.
-export const AWARD_RULES_VERSION = 2;
+// 3 = same rules; clears awards left behind when an upload's reply was lost.
+export const AWARD_RULES_VERSION = 3;
 
 // Each session's awards as ids, trophies then badges: { sid: ['grade-chaser', 'gold'] }
 export function awardIdsBySession(a: Achievements): Record<string, string[]> {
