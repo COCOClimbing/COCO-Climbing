@@ -18,14 +18,12 @@ interface Props {
   extraMedia?: string[];
   // Stats page look: shadowed boxes, bold titles, filled badge
   solid?: boolean;
-  // With solid: flat grey boxes, for an entry inside another card
-  inset?: boolean;
 }
 
 // A lift/hangboard entry laid out like its detail sheet — ROUTINE, NOTES and MEDIA
 // boxes in full — for sessions made up only of training, so there's no need to
 // tap in to read it. ClimbCard renders this when given `expandRoutine`.
-export default function TrainingEntry({ climb, onEdit, extraMedia, solid, inset }: Props) {
+export default function TrainingEntry({ climb, onEdit, extraMedia, solid }: Props) {
   const { colors } = useTheme();
 
   const label = CLIMB_TYPES.find(t => t.id === climb.type)?.label ?? climb.type;
@@ -42,7 +40,7 @@ export default function TrainingEntry({ climb, onEdit, extraMedia, solid, inset 
   const uris = [...extra, ...ownUris];
   const types: ('photo' | 'video')[] = [...extra.map(() => 'photo' as const), ...ownTypes];
 
-  const box = [styles.box, { backgroundColor: colors.bgCard, borderColor: colors.border }, solid && styles.boxSolid, inset && [styles.boxInset, { backgroundColor: colors.bgElevated }]];
+  const box = [styles.box, { backgroundColor: colors.bgCard, borderColor: colors.border }, solid && styles.boxSolid];
   const sectionLabel = [styles.sectionLabel, { color: solid ? colors.textPrimary : colors.textMuted }, solid && styles.sectionLabelSolid];
 
   return (
@@ -81,7 +79,7 @@ export default function TrainingEntry({ climb, onEdit, extraMedia, solid, inset 
         </View>
       ) : null}
 
-      <MediaBox uris={uris} types={types} solid={solid} inset={inset} />
+      <MediaBox uris={uris} types={types} solid={solid} />
 
       {!routine && !notes && uris.length === 0 ? (
         <Text style={[styles.empty, { color: colors.textMuted }]}>No routine logged</Text>
@@ -93,7 +91,7 @@ export default function TrainingEntry({ climb, onEdit, extraMedia, solid, inset 
 // The boxed MEDIA strip used by TrainingEntry, also on its own for session-level
 // photos in a training-only session with several entries. Photos open in the
 // full-screen viewer (videos show as a still — the viewer can't play them).
-export function MediaBox({ uris, types, solid, inset }: { uris: string[]; types?: ('photo' | 'video')[]; solid?: boolean; inset?: boolean }) {
+export function MediaBox({ uris, types, solid, flat }: { uris: string[]; types?: ('photo' | 'video')[]; solid?: boolean; flat?: boolean }) {
   const { colors } = useTheme();
   const { origins, register } = usePhotoOrigins();
   const clip = useContext(PhotoClipContext);
@@ -104,7 +102,7 @@ export function MediaBox({ uris, types, solid, inset }: { uris: string[]; types?
   const photos = uris.filter((_, i) => isPhoto(i));
 
   return (
-    <View style={[styles.box, { backgroundColor: colors.bgCard, borderColor: colors.border }, solid && styles.boxSolid, inset && [styles.boxInset, { backgroundColor: colors.bgElevated }]]}>
+    <View style={[styles.box, { backgroundColor: colors.bgCard, borderColor: colors.border }, solid && styles.boxSolid, flat && [styles.boxFlat, { backgroundColor: colors.bg, borderColor: colors.border }]]}>
       <Text style={[styles.sectionLabel, { color: solid ? colors.textPrimary : colors.textMuted }, solid && styles.sectionLabelSolid]}>{solid ? 'Media' : 'MEDIA'}</Text>
       <TabSwipeGuard><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: SPACING.sm }}>
         {uris.map((uri, i) => (
@@ -138,7 +136,8 @@ const styles = StyleSheet.create({
     borderColor: 'transparent', borderRadius: 16,
     shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.12, shadowRadius: 6, elevation: 3,
   },
-  boxInset: { borderRadius: 12, shadowOpacity: 0, elevation: 0 },
+  // With solid: no shadow, for session photos outside an entry
+  boxFlat: { shadowOpacity: 0, elevation: 0 },
   sectionLabelSolid: { fontSize: FONTS.sizes.lg, fontFamily: FONTS.family.heavy, letterSpacing: -0.5 },
   body: { fontSize: FONTS.sizes.md, fontFamily: FONTS.family.regular, lineHeight: 22 },
   media: { width: 280, height: 240, borderRadius: 8 },

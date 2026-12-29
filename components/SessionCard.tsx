@@ -30,7 +30,6 @@ import { TabSwipeGuard } from '../utils/useTabSwipe';
 import BoldIcon from './BoldIcon';
 import { sessionTypeSummary, stackTypeLabel } from './share/shareStats';
 import TypeStatText from './TypeStatText';
-import HardestText from './HardestText';
 
 const PHOTO_HEIGHT = 220;
 
@@ -195,7 +194,7 @@ export default function SessionCard({
   // Same Type label and per-side Hardest as the share cards ("Boulder + TR", "V4 / 5.11a").
   const typeSummary = sessionTypeSummary(day.climbs);
   const climbTypeLabel = training ? TRAINING_KIND_LABEL[training] : (stackTypeLabel(typeSummary?.typeLabel) ?? CLIMB_TYPES.find(t => t.id === typeSource?.type)?.label ?? '—');
-  const hardestGrades = typeSummary?.hardest.length ? typeSummary.hardest : hardest ? [hardest] : [];
+  const hardestLabel = typeSummary?.hardest.length ? typeSummary.hardest.map(h => h.grade).join(' / ') : hardest?.grade;
 
   const cached = socialCache[day.sessionId];
   const [sessionLikes, setSessionLikes] = useState<SessionLike[]>(cached?.likes ?? []);
@@ -311,7 +310,7 @@ export default function SessionCard({
 
 
   return (
-    <TouchableOpacity activeOpacity={1} style={[styles.card, { backgroundColor: colors.bgCard }]} onPress={onEdit}>
+    <TouchableOpacity activeOpacity={1} style={[styles.card, { borderBottomColor: colors.divider }]} onPress={onEdit}>
       {/* Header */}
       <View style={styles.headerRow}>
         <Avatar
@@ -405,7 +404,7 @@ export default function SessionCard({
               <>
                 <View style={[styles.cardStatDivider, { backgroundColor: colors.border }]} />
                 <View style={styles.cardStat}>
-                  <HardestText grades={hardestGrades} style={styles.cardStatNum} />
+                  <Text style={[styles.cardStatNum, { color: colors.accent }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>{hardestLabel}</Text>
                   <Text style={[styles.cardStatLbl, { color: colors.textSecondary }]}>Hardest</Text>
                 </View>
               </>
@@ -517,7 +516,6 @@ export default function SessionCard({
                 onViewProfile({ id: c.user_id, name: c.profile?.name ?? 'Unknown', username: c.profile?.username ?? '', avatar_url: c.profile?.avatar_url ?? null });
               }}
               colors={colors}
-              background={colors.bgCard}
               commentAvatarUrl={c.user_id === currentUserId ? (myAvatar ?? null) : (c.profile?.avatar_url ?? null)}
               likedByUserIds={commentLikesMap[c.id] ?? []}
               currentUserId={currentUserId ?? ''}
@@ -567,12 +565,10 @@ export default function SessionCard({
 
 const styles = StyleSheet.create({
   card: {
-    borderRadius: 16,
-    padding: SPACING.lg,
-    marginBottom: SPACING.lg,
-    // The list pads by xl; the cards sit a little wider, like the Stats page's
-    marginHorizontal: SPACING.lg - SPACING.xl,
-    shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.12, shadowRadius: 6, elevation: 3,
+    borderBottomWidth: 3,
+    paddingVertical: SPACING.xl,
+    marginHorizontal: -SPACING.xl,
+    paddingHorizontal: SPACING.xl,
   },
   headerRow: { flexDirection: 'row', alignItems: 'center', gap: SPACING.md, paddingBottom: SPACING.md },
   headerInfo: { flex: 1 },
@@ -590,7 +586,7 @@ const styles = StyleSheet.create({
   cardExpandTxt: { fontSize: FONTS.sizes.sm, fontFamily: FONTS.family.semibold },
   dateLabel: { fontSize: 12, fontFamily: FONTS.family.regular },
   cardTitleRow: { paddingTop: SPACING.xs, paddingBottom: SPACING.xs },
-  cardTitle: { fontSize: 19, fontFamily: FONTS.family.heavy, letterSpacing: -0.5 },
+  cardTitle: { fontSize: 19, fontFamily: FONTS.family.bold, letterSpacing: -0.3 },
   cardLocationRow: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingBottom: SPACING.xs },
   cardLocation: { fontSize: 12, fontFamily: FONTS.family.regular },
   cardNotes: { fontSize: 14, fontFamily: FONTS.family.regular, lineHeight: 20, paddingBottom: SPACING.sm },
@@ -605,8 +601,8 @@ const styles = StyleSheet.create({
   cardStatNum: { fontSize: 18, fontFamily: FONTS.family.bold, letterSpacing: -0.3, marginBottom: 2, textAlign: 'center' },
   cardStatLbl: { fontSize: 12, fontFamily: FONTS.family.regular },
   cardStatDivider: { width: 1, height: 32 },
-  photoStrip: { marginTop: SPACING.md, marginHorizontal: -SPACING.lg },
-  photoStripContent: { paddingHorizontal: SPACING.lg, gap: SPACING.sm },
+  photoStrip: { marginTop: SPACING.md, marginHorizontal: -SPACING.xl },
+  photoStripContent: { paddingHorizontal: SPACING.xl, gap: SPACING.sm },
   cardCounts: { flexDirection: 'row', gap: SPACING.md, paddingBottom: SPACING.xs, marginTop: SPACING.md, alignItems: 'center' },
   cardCountTxt: { fontSize: FONTS.sizes.xs, fontFamily: FONTS.family.regular },
   cardActions: {

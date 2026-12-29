@@ -32,7 +32,6 @@ import { BadgeId, Trophy } from '../utils/achievements';
 import BoldIcon from './BoldIcon';
 import { sessionTypeSummary, stackTypeLabel } from './share/shareStats';
 import TypeStatText from './TypeStatText';
-import HardestText from './HardestText';
 
 const PHOTO_HEIGHT = 220;
 
@@ -121,9 +120,9 @@ export default function ActivityCard({
   // single-type summary for training-only posts or entries without climbs.
   const typeSummary = entry.climbs ? sessionTypeSummary(entry.climbs) : null;
   const climbTypeLabel = stackTypeLabel(typeSummary?.typeLabel) ?? CLIMB_TYPES.find(t => t.id === entry.climbType)?.label ?? '—';
-  const hardestGrades = typeSummary && typeSummary.hardest.length
-    ? typeSummary.hardest.map(h => ({ grade: displayGrade(h.grade, h.gradeSystem), type: h.type }))
-    : entry.hardestGrade ? [{ grade: displayGrade(entry.hardestGrade, entry.hardestGradeSystem), type: entry.climbType }] : [];
+  const hardestLabel = typeSummary && typeSummary.hardest.length
+    ? typeSummary.hardest.map(h => displayGrade(h.grade, h.gradeSystem)).join(' / ')
+    : entry.hardestGrade ? displayGrade(entry.hardestGrade, entry.hardestGradeSystem) : null;
 
   const [climbsExpanded, setClimbsExpanded] = useState(false);
   // Climb/lift/hang opened from the expanded list (read-only)
@@ -299,7 +298,7 @@ export default function ActivityCard({
 
 
   return (
-    <View style={[styles.card, { backgroundColor: colors.bgCard }]}>
+    <View style={[styles.card, { borderBottomColor: colors.divider }]}>
       {/* Header */}
       <View style={styles.cardHeader}>
         <TouchableOpacity
@@ -378,11 +377,11 @@ export default function ActivityCard({
           <Text style={[styles.cardStatNum, { color: colors.textPrimary }]}>{entry.climbCount}</Text>
           <Text style={[styles.cardStatLbl, { color: colors.textSecondary }]}>Climbs</Text>
         </View>
-        {hardestGrades.length > 0 ? (
+        {hardestLabel ? (
           <>
             <View style={[styles.cardStatDivider, { backgroundColor: colors.border }]} />
             <View style={styles.cardStat}>
-              <HardestText grades={hardestGrades} style={styles.cardStatNum} />
+              <Text style={[styles.cardStatNum, { color: colors.accent }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>{hardestLabel}</Text>
               <Text style={[styles.cardStatLbl, { color: colors.textSecondary }]}>Hardest</Text>
             </View>
           </>
@@ -442,13 +441,13 @@ export default function ActivityCard({
       </TouchableOpacity>
       {climbsExpanded && (
         <View style={{ gap: SPACING.sm, marginBottom: SPACING.md }}>
-          <SessionAwards badges={badges} trophies={trophies} colors={colors} style={{ marginBottom: SPACING.sm }} boldTitle />
+          <SessionAwards badges={badges} trophies={trophies} colors={colors} style={{ marginBottom: SPACING.sm }} />
           {loadingClimbs ? (
             <Text style={[styles.cardNoClimbs, { color: colors.textMuted }]}>Loading…</Text>
           ) : !expandedClimbs || expandedClimbs.length === 0 ? (
             <Text style={[styles.cardNoClimbs, { color: colors.textMuted }]}>No climbs found</Text>
           ) : (
-            expandedClimbs.map(c => <ClimbCard key={c.id} climb={c} compact solid inset showRoutineLink expandRoutine={!!trainingKind(expandedClimbs)} onPress={() => setDetailClimb(c)} />)
+            expandedClimbs.map(c => <ClimbCard key={c.id} climb={c} compact showRoutineLink expandRoutine={!!trainingKind(expandedClimbs)} onPress={() => setDetailClimb(c)} />)
           )}
         </View>
       )}
@@ -499,7 +498,6 @@ export default function ActivityCard({
                 onViewProfile({ id: c.user_id, name: c.profile?.name ?? 'Unknown', username: c.profile?.username ?? '', avatar_url: c.profile?.avatar_url ?? null });
               }}
               colors={colors}
-              background={colors.bgCard}
               commentAvatarUrl={c.user_id === currentUserId ? (myAvatar ?? null) : (c.profile?.avatar_url ?? null)}
               likedByUserIds={commentLikesMap[c.id] ?? []}
               currentUserId={currentUserId ?? ''}
@@ -552,19 +550,17 @@ export default function ActivityCard({
 
 const styles = StyleSheet.create({
   card: {
-    borderRadius: 16,
-    padding: SPACING.lg,
-    marginBottom: SPACING.lg,
-    // The list pads by xl; the cards sit a little wider, like the Stats page's
-    marginHorizontal: SPACING.lg - SPACING.xl,
-    shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.12, shadowRadius: 6, elevation: 3,
+    borderBottomWidth: 3,
+    paddingVertical: SPACING.xl,
+    marginHorizontal: -SPACING.xl,
+    paddingHorizontal: SPACING.xl,
   },
   cardHeader: { flexDirection: 'row', alignItems: 'center', gap: SPACING.md, paddingBottom: SPACING.md },
   cardHeaderInfo: { flex: 1 },
   cardName: { fontSize: 14, fontFamily: FONTS.family.bold, marginBottom: 1 },
   cardMeta: { fontSize: 12, fontFamily: FONTS.family.regular },
   cardTitleRow: { paddingTop: SPACING.xs, paddingBottom: SPACING.xs },
-  cardTitle: { fontSize: 19, fontFamily: FONTS.family.heavy, letterSpacing: -0.5 },
+  cardTitle: { fontSize: 19, fontFamily: FONTS.family.bold, letterSpacing: -0.3 },
   cardLocationRow: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingBottom: SPACING.xs },
   cardLocation: { fontSize: 12, fontFamily: FONTS.family.regular },
   cardNotes: { fontSize: 14, fontFamily: FONTS.family.regular, lineHeight: 20, paddingBottom: SPACING.sm },
@@ -577,8 +573,8 @@ const styles = StyleSheet.create({
   cardStatNum: { fontSize: 18, fontFamily: FONTS.family.bold, letterSpacing: -0.3, marginBottom: 2, textAlign: 'center' },
   cardStatLbl: { fontSize: 12, fontFamily: FONTS.family.regular },
   cardStatDivider: { width: 1, height: 32 },
-  photoStrip: { marginTop: SPACING.md, marginHorizontal: -SPACING.lg },
-  photoStripContent: { paddingHorizontal: SPACING.lg, gap: SPACING.sm },
+  photoStrip: { marginTop: SPACING.md, marginHorizontal: -SPACING.xl },
+  photoStripContent: { paddingHorizontal: SPACING.xl, gap: SPACING.sm },
   cardExpandBtn: {
     flexDirection: 'row',
     alignItems: 'center',

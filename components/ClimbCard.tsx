@@ -29,18 +29,16 @@ interface Props {
   extraMedia?: string[];
   // Stats page look: shadowed card, grade filled with the climb type's color
   solid?: boolean;
-  // With solid: a flat grey block, for climbs listed inside another card
-  inset?: boolean;
 }
 
-export default function ClimbCard({ climb, onPress, onLongPress, onPressOut, compact, onIncrementAttempts, showRoutineLink, expandRoutine, onEdit, extraMedia, solid, inset }: Props) {
+export default function ClimbCard({ climb, onPress, onLongPress, onPressOut, compact, onIncrementAttempts, showRoutineLink, expandRoutine, onEdit, extraMedia, solid }: Props) {
   const { colors } = useTheme();
   const typeInfo = CLIMB_TYPES.find(t => t.id === climb.type);
   const dateStr = format(parseISO(climb.date), compact ? 'MMM d' : 'EEE, MMM d · h:mm a');
   const isTraining = climb.type === 'hangboard' || climb.type === 'lift';
   const routine = isTraining ? climb.routine?.trim() : undefined;
 
-  if (isTraining && expandRoutine) return <TrainingEntry climb={climb} onEdit={onEdit} extraMedia={extraMedia} solid={solid} inset={inset} />;
+  if (isTraining && expandRoutine) return <TrainingEntry climb={climb} onEdit={onEdit} extraMedia={extraMedia} solid={solid} />;
 
   return (
     <TouchableOpacity
@@ -54,7 +52,6 @@ export default function ClimbCard({ climb, onPress, onLongPress, onPressOut, com
         compact ? styles.cardCompact : null,
         { backgroundColor: colors.bgCard, borderColor: colors.border },
         solid && styles.cardSolid,
-        inset && [styles.cardInset, { backgroundColor: colors.bgElevated }],
       ]}
     >
       <View style={styles.topRow}>
@@ -103,7 +100,7 @@ export default function ClimbCard({ climb, onPress, onLongPress, onPressOut, com
         // as legibly possible.
         <View style={compact ? styles.stylesRowCompact : styles.stylesRow}>
           {climb.styles.map(s => (
-            <View key={s} style={[compact ? styles.styleTagCompact : styles.styleTag, { backgroundColor: inset ? colors.bgCard : colors.bgElevated }]}>
+            <View key={s} style={[compact ? styles.styleTagCompact : styles.styleTag, { backgroundColor: colors.bgElevated }]}>
               <Text style={[styles.styleTagText, { color: solid ? colors.textPrimary : colors.textMuted }]}>{s}</Text>
             </View>
           ))}
@@ -160,7 +157,6 @@ const styles = StyleSheet.create({
     borderColor: 'transparent', borderRadius: 16, marginBottom: SPACING.md,
     shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.12, shadowRadius: 6, elevation: 3,
   },
-  cardInset: { borderRadius: 12, marginBottom: 0, shadowOpacity: 0, elevation: 0 },
   topRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: SPACING.sm },
   gradeGroup: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm, flexShrink: 1, marginRight: SPACING.sm },
   badgeGroup: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 },

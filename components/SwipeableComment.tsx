@@ -20,7 +20,6 @@ export default function SwipeableComment({
   likedByUserIds,
   currentUserId,
   readOnly = false,
-  background,
 }: {
   c: any;
   isOwn: boolean;
@@ -37,14 +36,12 @@ export default function SwipeableComment({
   // Admin feed: no swipe-to-delete, long-press report or liking; the like
   // count still shows.
   readOnly?: boolean;
-  // What the comment sits on; the page by default
-  background?: string;
 }) {
   const liked = likedByUserIds.includes(currentUserId);
   return (
     <SwipeToDelete onDelete={onDelete} disabled={!isOwn || readOnly} heightOffset={0}>
       <TouchableOpacity
-        style={[swipeCommentStyles.row, { backgroundColor: background ?? colors.bg }]}
+        style={[swipeCommentStyles.row, { backgroundColor: colors.bg }]}
         activeOpacity={0.85}
         onPress={onPress}
         onLongPress={readOnly ? undefined : onReport}
