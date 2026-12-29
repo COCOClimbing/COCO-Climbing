@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, ActivityIndicator, Switch, Linking, Image } from 'react-native';
+import { Animated, View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, ActivityIndicator, Switch, Linking, Image } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import * as Application from 'expo-application';
 import * as Updates from 'expo-updates';
 import { useTheme } from '../utils/ThemeContext';
+import { usePageRise } from '../utils/usePageRise';
 import { useTabBarSpace } from '../components/BottomTabBar';
 import { useAuth } from '../utils/AuthContext';
 import { FONTS, SPACING } from '../utils/theme';
@@ -35,6 +36,7 @@ function versionLabel(): string {
 
 export default function SettingsScreen() {
   const tabBarSpace = useTabBarSpace();
+  const rise = usePageRise(true);
   const { preference, colors, setMode } = useTheme();
   const { user, profileName, avatarUrl, username, hometown, bio, isPrivate, deleteAccount, signOut, syncNow, refreshProfile } = useAuth();
   const autoplayVideos = useAutoplayVideos();
@@ -136,6 +138,7 @@ export default function SettingsScreen() {
   }
 
   return (
+    <Animated.View style={rise}>
     <ScrollView
       style={[styles.container, { backgroundColor: colors.bg }]}
       contentContainerStyle={[styles.content, { paddingBottom: tabBarSpace }]}
@@ -504,6 +507,7 @@ export default function SettingsScreen() {
         </>
       )}
     </ScrollView>
+    </Animated.View>
   );
 }
 

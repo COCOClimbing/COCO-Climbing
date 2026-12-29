@@ -33,6 +33,7 @@ import { sessionMinutes } from '../utils/sessionGraph';
 import { useTheme } from '../utils/ThemeContext';
 import { useTabBarSpace } from '../components/BottomTabBar';
 import { useHeaderScroll, useHideHeader } from '../utils/HeaderScroll';
+import { usePageRise } from '../utils/usePageRise';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNav } from '../utils/NavigationContext';
 import { useAuth } from '../utils/AuthContext';
@@ -1307,13 +1308,8 @@ export default function FriendsScreen() {
   }, [user?.id, screen]);
 
   // Keep a stable ref so the callback always calls the latest loadFeed
-  // Feed eases up into place after each full load instead of popping in.
-  const feedEntrance = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    if (loadingFeed) { feedEntrance.setValue(0); return; }
-    if (activityFeed.length === 0) return;
-    Animated.timing(feedEntrance, { toValue: 1, duration: 320, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
-  }, [loadingFeed, activityFeed.length > 0]);
+  // Feed eases up into place each time it opens or fully reloads.
+  const feedRise = usePageRise(screen === 'friends' && !loadingFeed && activityFeed.length > 0);
 
   const loadFeedRef = useRef(loadFeed);
   loadFeedRef.current = loadFeed;
@@ -2691,7 +2687,7 @@ export default function FriendsScreen() {
           )}
         </View>
       ) : (
-        <Animated.View style={{ flex: 1, opacity: feedEntrance, transform: [{ translateY: feedEntrance.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }) }] }}>
+        <Animated.View style={feedRise}>
         <ScrollView
           ref={feedScrollRef}
           style={styles.scrollArea}
