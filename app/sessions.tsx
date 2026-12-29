@@ -26,7 +26,7 @@ import ReorderList from '../components/ReorderList';
 import FriendPicker from '../components/FriendPicker';
 import ClimbCard from '../components/ClimbCard';
 import ClimbDetailModal from '../components/ClimbDetailModal';
-import { EmptyState, GradeBadge, HoldColorDot } from '../components/UI';
+import { EmptyState, GradeBadge, HoldColorDot, onColor } from '../components/UI';
 import LogClimbModal from '../components/LogClimbModal';
 import { ClimbPreset, PendingPresetClimb, getAllPresets, getPendingForSession, addPresetToSession, removePending, prunePending, prefillFromPending } from '../utils/presets';
 import PresetEditorModal, { presetClimbTitle } from '../components/PresetEditorModal';
@@ -1055,8 +1055,8 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
               </>
             )}
             {hardest && (
-              <View style={[styles.hardestBadge, { backgroundColor: hardestTypeColor + '25', borderColor: hardestTypeColor }]}>
-                <Text style={[styles.hardestText, { color: hardestTypeColor }]}>{hardest.grade}</Text>
+              <View style={[styles.hardestBadge, { backgroundColor: hardestTypeColor }]}>
+                <Text style={[styles.hardestText, { color: onColor(hardestTypeColor) }]}>{hardest.grade}</Text>
               </View>
             )}
           </View>
@@ -1865,8 +1865,8 @@ const styles = StyleSheet.create({
   secondaryBtn: { borderRadius: 8, borderWidth: 1, paddingHorizontal: SPACING.md, paddingVertical: SPACING.md, alignItems: 'center', justifyContent: 'center' },
   secondaryBtnText: { fontSize: FONTS.sizes.sm, fontFamily: FONTS.family.regular },
 
-  hardestBadge: { borderRadius: 6, paddingHorizontal: SPACING.sm, paddingVertical: 3, borderWidth: 1 },
-  hardestText: { fontSize: FONTS.sizes.sm },
+  hardestBadge: { borderRadius: 8, paddingHorizontal: SPACING.md, paddingVertical: 5 },
+  hardestText: { fontSize: FONTS.sizes.md, fontFamily: FONTS.family.heavy },
 
   // Detail view
   detailContainer: { flex: 1 },
