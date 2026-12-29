@@ -50,6 +50,7 @@ import LikesAvatarRow from '../components/LikesAvatarRow';
 import SessionCard from '../components/SessionCard';
 import ActivityCard from '../components/ActivityCard';
 import { sessionTypeSummary, stackTypeLabel } from '../components/share/shareStats';
+import TypeStatText from '../components/TypeStatText';
 import { formatRelativeDate } from '../utils/formatRelativeDate';
 import { format } from 'date-fns';
 import {
@@ -2408,6 +2409,7 @@ export default function FriendsScreen() {
     // Same Type label and per-side Hardest as the share cards ("Boulder + TR",
     // "V4 / 5.11a"), each grade in the viewer's system.
     const typeSummary = entry.climbs ? sessionTypeSummary(entry.climbs) : null;
+    const climbTypeLabel = entry.training ? TRAINING_KIND_LABEL[entry.training] : (stackTypeLabel(typeSummary?.typeLabel) ?? CLIMB_TYPES.find(t => t.id === entry.climbType)?.label ?? '—');
     const hardestLabel = typeSummary && typeSummary.hardest.length
       ? typeSummary.hardest.map(h => displayGrade(h.grade, h.gradeSystem)).join(' / ')
       : entry.hardestGrade ? displayGrade(entry.hardestGrade, entry.hardestGradeSystem) : null;
@@ -2484,9 +2486,7 @@ export default function FriendsScreen() {
     {/* ── Stats ── */}
     <TouchableOpacity style={styles.cardStatsRow} onPress={inDetail ? undefined : () => handleOpenSession(entry)} disabled={inDetail} activeOpacity={0.75}>
       <View style={styles.cardStat}>
-        <Text style={[styles.cardStatNum, { color: colors.textPrimary }]} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.6}>
-          {entry.training ? TRAINING_KIND_LABEL[entry.training] : (stackTypeLabel(typeSummary?.typeLabel) ?? CLIMB_TYPES.find(t => t.id === entry.climbType)?.label ?? '—')}
-        </Text>
+        <TypeStatText label={climbTypeLabel} oneLine={!!entry.training} style={[styles.cardStatNum, { color: colors.textPrimary }]} />
         <Text style={[styles.cardStatLbl, { color: colors.textSecondary }]}>Type</Text>
       </View>
       {/* Lift/hangboard-only sessions have no climbs to count; empty columns keep

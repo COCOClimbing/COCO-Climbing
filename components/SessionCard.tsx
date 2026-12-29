@@ -28,6 +28,7 @@ import { TabSwipeGuard } from '../utils/useTabSwipe';
 import VideoPlaceholder, { isVideoUri } from './VideoPlaceholder';
 import BoldIcon from './BoldIcon';
 import { sessionTypeSummary, stackTypeLabel } from './share/shareStats';
+import TypeStatText from './TypeStatText';
 
 const PHOTO_HEIGHT = 220;
 
@@ -381,7 +382,7 @@ export default function SessionCard({
         ) : (
           <>
             <View style={styles.cardStat}>
-              <Text style={[styles.cardStatNum, { color: colors.textPrimary }]} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.6}>{climbTypeLabel}</Text>
+              <TypeStatText label={climbTypeLabel} oneLine={!!training} style={[styles.cardStatNum, { color: colors.textPrimary }]} />
               <Text style={[styles.cardStatLbl, { color: colors.textSecondary }]}>Type</Text>
             </View>
             {/* Empty columns keep Type in the same left-hand spot as on climbing cards */}
