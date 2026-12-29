@@ -19,6 +19,7 @@ import ImageCropPicker from 'react-native-image-crop-picker';
 import { useTheme } from '../utils/ThemeContext';
 import { useTabBarSpace } from '../components/BottomTabBar';
 import { useHeaderScroll } from '../utils/HeaderScroll';
+import { usePageRise } from '../utils/usePageRise';
 import { useNav } from '../utils/NavigationContext';
 import { useAuth } from '../utils/AuthContext';
 import { upsertProfile } from '../utils/cloudSync';
@@ -208,6 +209,7 @@ export default function AccountScreen() {
   }
 
   const { onScroll, topInset } = useHeaderScroll(!!user);
+  const rise = usePageRise(true);
 
   if (!user) {
     return (
@@ -354,7 +356,7 @@ export default function AccountScreen() {
 
   return (
     // Swipe sideways to move between Progress / Gallery
-    <View style={{ flex: 1 }} {...tabSwipe.panHandlers}>
+    <Animated.View style={rise} {...tabSwipe.panHandlers}>
     <ScrollView
       style={[styles.container, { backgroundColor: colors.bg }]}
       contentContainerStyle={[styles.scroll, { paddingTop: topInset, paddingBottom: tabBarSpace }]}
@@ -734,7 +736,7 @@ export default function AccountScreen() {
         </View>
       </Modal>
     </ScrollView>
-    </View>
+    </Animated.View>
   );
 }
 

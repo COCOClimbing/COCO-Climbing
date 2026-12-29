@@ -2,7 +2,7 @@ import React, { useState, useCallback, useEffect, useRef, useMemo } from 'react'
 import { sessionStreakMap, streakBandWeeks } from '../utils/streaks';
 import { computeAchievements } from '../utils/achievements';
 import { SessionAwards } from '../components/AchievementIcons';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, TextInput, TextInputProps, Modal, Alert, Dimensions, Image, KeyboardAvoidingView, Platform, Keyboard, KeyboardEvent, Animated, Easing, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, TextInput, TextInputProps, Modal, Alert, Dimensions, Image, KeyboardAvoidingView, Platform, Keyboard, KeyboardEvent, Animated, ActivityIndicator } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import * as FileSystem from 'expo-file-system/legacy';
 import { supabase } from '../utils/supabase';
@@ -12,7 +12,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { FONTS, SPACING, Climb, CLIMB_TYPES } from '../utils/theme';
 import { useTheme } from '../utils/ThemeContext';
 import { useTabBarSpace } from '../components/BottomTabBar';
-import { useOnTabReturn } from '../utils/HeaderScroll';
+import { useOnTabReturn, useTabActive } from '../utils/HeaderScroll';
+import { usePageRise } from '../utils/usePageRise';
 import DetailScreen, { useDetailTopInset } from '../components/DetailScreen';
 import { useAuth } from '../utils/AuthContext';
 import {
@@ -129,14 +130,10 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
   }, [navPendingSessionId, days]);
   // The list stays hidden (spinner) until the first load has the top cards'
   // photos and likes/comments ready, then eases up all at once like the
-  // Activity feed.
+  // Activity feed, and again each time you come back to the tab.
   const [listReady, setListReady] = useState(false);
   const listReadyRef = useRef(false);
-  const listEntrance = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    if (!listReady) return;
-    Animated.timing(listEntrance, { toValue: 1, duration: 320, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
-  }, [listReady]);
+  const rise = usePageRise(useTabActive() && (listReady || calendarMode));
   const [activeSessionExpanded, setActiveSessionExpanded] = useState(false);
   const [selectedDay, setSelectedDay] = useState<DaySession | null>(null);
   const [logModalVisible, setLogModalVisible] = useState(false);
@@ -1638,6 +1635,7 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
         ) : activeSessionExpanded ? (
           ActiveSessionCard()
         ) : calendarMode ? (
+          <Animated.View style={rise}>
           <MiniCalendar
             inline
             visible
@@ -1648,6 +1646,7 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
             onSelectDate={handleCalendarSelect}
             mode="view"
           />
+          </Animated.View>
         ) : (
           <>
 
@@ -1656,7 +1655,7 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
                 <ActivityIndicator color={colors.accent} />
               </View>
             ) : (
-            <Animated.View style={{ flex: 1, opacity: listEntrance, transform: [{ translateY: listEntrance.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }) }] }}>
+            <Animated.View style={rise}>
             <PhotoClipContext.Provider value={sessionsScrollRef}>
             <ScrollView
               ref={sessionsScrollRef}

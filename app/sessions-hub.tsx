@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { View, StyleSheet, Animated } from 'react-native';
 import { useNav } from '../utils/NavigationContext';
-import { useHeaderScrollContext } from '../utils/HeaderScroll';
+import { useHeaderScrollContext, useTabActive } from '../utils/HeaderScroll';
+import { usePageRise } from '../utils/usePageRise';
 import { useTheme } from '../utils/ThemeContext';
 import UnderlineTabs, { UnderlineTab } from '../components/UnderlineTabs';
 import SessionsScreen from './sessions';
@@ -27,6 +28,9 @@ export default function SessionsHub() {
   // Swipe sideways to move between Sessions / Projects / Calendar (off while a
   // session's detail view is open, which hides the tabs)
   const tabSwipe = useTabSwipe<View_>(VIEWS.map(v => v.id), view, setView, !headerHidden);
+
+  // Projects eases up when you come back to the tab; SessionsScreen does its own
+  const rise = usePageRise(useTabActive());
 
   // The profile streak chip opens the calendar view
   useEffect(() => {
@@ -66,7 +70,7 @@ export default function SessionsHub() {
         {/* Sessions and Calendar are one SessionsScreen instance, so switching
             between them keeps its loaded data. */}
         {view === 'projects'
-          ? <ProjectsScreen />
+          ? <Animated.View style={rise}><ProjectsScreen /></Animated.View>
           : <SessionsScreen calendarMode={view === 'calendar'} onShowList={() => setView('sessions')} />}
       </Animated.View>
     </View>
