@@ -8,8 +8,8 @@ import { AchievementsStat } from './AchievementIcons';
 import { BadgeId, Trophy } from '../utils/achievements';
 import { Ionicons } from '@expo/vector-icons';
 import ShakaIcon from './ShakaIcon';
-import { FONTS, SPACING, CLIMB_TYPES } from '../utils/theme';
-import { DaySession, sessionStats, sessionTimeOfDay, sessionStartTime, isTrainingClimb, TRAINING_KIND_LABEL } from '../utils/sessionHelpers';
+import { FONTS, SPACING } from '../utils/theme';
+import { DaySession, sessionStats, sessionTimeOfDay, sessionStartTime } from '../utils/sessionHelpers';
 import { formatRelativeDate } from '../utils/formatRelativeDate';
 import FeedVideo from './FeedVideo';
 import { isVideoUri } from '../utils/media';
@@ -28,7 +28,7 @@ import { sendCommentLikeNotification, sendMentionNotifications } from '../utils/
 import PhotoViewer, { usePhotoOrigins, PhotoClipContext } from './PhotoViewer';
 import { TabSwipeGuard } from '../utils/useTabSwipe';
 import BoldIcon from './BoldIcon';
-import { sessionTypeSummary, stackTypeLabel } from './share/shareStats';
+import { sessionTypeLabel, sessionTypeSummary } from './share/shareStats';
 import TypeStatText from './TypeStatText';
 
 const PHOTO_HEIGHT = 220;
@@ -187,13 +187,11 @@ export default function SessionCard({
   const timeLabel = sessionTime && !isNaN(new Date(sessionTime).getTime()) ? ` at ${format(new Date(sessionTime), 'h:mm a')}` : '';
   const climbEnvs = [...new Set(day.climbs.map(c => c.environment).filter(Boolean))];
   const isOutdoor = climbEnvs.length === 1 && climbEnvs[0] === 'outdoor';
-  // A session of only custom-graded climbs has no "hardest", so fall back to its first non-training climb.
   // A lift/hangboard-only session shows its training type and no climb count.
   const trainingOnly = training !== null;
-  const typeSource = hardest ?? day.climbs.find(c => !isTrainingClimb(c));
   // Same Type label and per-side Hardest as the share cards ("Boulder + TR", "V4 / 5.11a").
   const typeSummary = sessionTypeSummary(day.climbs);
-  const climbTypeLabel = training ? TRAINING_KIND_LABEL[training] : (stackTypeLabel(typeSummary?.typeLabel) ?? CLIMB_TYPES.find(t => t.id === typeSource?.type)?.label ?? '—');
+  const climbTypeLabel = sessionTypeLabel(day.climbs);
   const hardestLabel = typeSummary?.hardest.length ? typeSummary.hardest.map(h => h.grade).join(' / ') : hardest?.grade;
 
   const cached = socialCache[day.sessionId];
