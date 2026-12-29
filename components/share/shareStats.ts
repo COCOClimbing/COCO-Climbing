@@ -72,7 +72,7 @@ function hardestSend(climbs: ShareClimb[]): string | null {
 // viewer's grade system. Null when there are no graded climbs (training only).
 export function sessionTypeSummary(climbs: ShareClimb[]): {
   typeLabel: string;
-  hardest: { grade: string; gradeSystem: string }[];
+  hardest: { grade: string; gradeSystem: string; type: string }[];
 } | null {
   const graded = climbs.filter(c => !isTrainingClimb(c));
   const byDiscipline: Partial<Record<Discipline, ShareClimb[]>> = {};
@@ -88,7 +88,7 @@ export function sessionTypeSummary(climbs: ShareClimb[]): {
   const hardest = disciplines
     .map(d => hardestSendClimb(byDiscipline[d]!))
     .filter((c): c is ShareClimb => !!c)
-    .map(c => ({ grade: c.grade, gradeSystem: c.gradeSystem }));
+    .map(c => ({ grade: c.grade, gradeSystem: c.gradeSystem, type: c.type }));
   return { typeLabel, hardest };
 }
 

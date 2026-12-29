@@ -127,7 +127,7 @@ function SessionsTab({ visible }: { visible: boolean }) {
     <PhotoClipContext.Provider value={scrollRef}>
       <ScrollView
         ref={scrollRef}
-        contentContainerStyle={{ paddingHorizontal: SPACING.lg, paddingTop: SPACING.sm, paddingBottom: tabBarSpace }}
+        contentContainerStyle={{ paddingHorizontal: SPACING.xl, paddingTop: SPACING.sm, paddingBottom: tabBarSpace }}
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={loading} onRefresh={loadFirst} />}
         scrollEventThrottle={16}

@@ -25,7 +25,7 @@ import {
 import { shrinkPhotoForUpload } from '../utils/mediaUpload';
 import { supabase } from '../utils/supabase';
 import { useAuth } from '../utils/AuthContext';
-import { Pill, Divider, HoldColorDot } from './UI';
+import { Pill, HoldColorDot, onColor } from './UI';
 import GradePicker, { GradeSystem } from './GradePicker';
 import FriendPicker from './FriendPicker';
 import LocationPicker from './LocationPicker';
@@ -64,7 +64,7 @@ function Section({ id, active, onActivate, activateOnTouch = false, onLayout, ch
       onLayout={onLayout}
       onTouchStart={e => { startY.current = e.nativeEvent.pageY; if (activateOnTouch) onActivate(id); }}
       onTouchEnd={e => { if (Math.abs(e.nativeEvent.pageY - startY.current) < 10) onActivate(id); }}
-      style={[styles.section, active && { borderColor: colors.accent, backgroundColor: colors.accent + '0F' }]}
+      style={[styles.section, { backgroundColor: colors.bgCard }, active && { borderColor: colors.accent }]}
     >
       {children}
     </View>
@@ -694,10 +694,10 @@ export default function LogClimbModal({ visible, onClose, onSaved, existingClimb
               const envLabel = ENVIRONMENTS.find(e => e.id === environment)?.label ?? 'Indoor';
               const foldedPill = (label: string, color: string, onPress: () => void, key: string) => (
                 <TouchableOpacity key={key} onPress={onPress} activeOpacity={0.7}
-                  style={[styles.pill, styles.summaryPill, { borderColor: color, backgroundColor: color + '25' }]}>
+                  style={[styles.pill, styles.summaryPill, { backgroundColor: color }]}>
                   <View style={styles.summaryPillInner}>
-                    <Text style={[styles.pillText, { color, fontFamily: FONTS.family.medium }]}>{label}</Text>
-                    <Ionicons name="chevron-down" size={13} color={color} />
+                    <Text style={[styles.pillText, { color: onColor(color) }]}>{label}</Text>
+                    <Ionicons name="chevron-down" size={13} color={onColor(color)} />
                   </View>
                 </TouchableOpacity>
               );
@@ -721,7 +721,6 @@ export default function LogClimbModal({ visible, onClose, onSaved, existingClimb
                     {showTypeHere && typePill}
                   </View>
                   </Section>
-                  <Divider />
                 </>
               );
             })()}
@@ -730,19 +729,19 @@ export default function LogClimbModal({ visible, onClose, onSaved, existingClimb
             {!editProjectMode && envOpen && (
               <>
                 <Section id="env" active={activeSection === 'env'} onActivate={setActiveSection}>
-                <Text style={[styles.label, { color: colors.textMuted }]}>ENVIRONMENT</Text>
+                <Text style={[styles.label, { color: colors.textPrimary }]}>Environment</Text>
                 <View style={styles.row}>
                   {/* Indoor/Outdoor stays picked alongside Project: it decides which
                       projects are listed (and whether hold color applies) */}
                   {ENVIRONMENTS.map(env => (
-                    <Pill key={env.id} label={env.label} selected={environment === env.id}
+                    <Pill solid key={env.id} label={env.label} selected={environment === env.id}
                       onPress={() => {
                         setEnvironment(env.id);
                         const sel = existingProjects.find(p => p.id === selectedProjectId);
                         if (sel?.environment && sel.environment !== env.id) setSelectedProjectId(undefined);
                       }} />
                   ))}
-                  <Pill
+                  <Pill solid
                     label="Project"
                     selected={isProject}
                     color={colors.accent}
@@ -754,7 +753,6 @@ export default function LogClimbModal({ visible, onClose, onSaved, existingClimb
                   />
                 </View>
                 </Section>
-                <Divider />
               </>
             )}
 
@@ -762,11 +760,11 @@ export default function LogClimbModal({ visible, onClose, onSaved, existingClimb
             {!editProjectMode && isProject && (
               <>
                 <Section id="project" active={activeSection === 'project'} onActivate={setActiveSection}>
-                <Text style={[styles.label, { color: colors.textMuted }]}>PROJECT</Text>
+                <Text style={[styles.label, { color: colors.textPrimary }]}>Project</Text>
                 {visibleProjects.length > 0 && (
                   <View style={styles.row}>
                     {visibleProjects.map(p => (
-                      <Pill
+                      <Pill solid
                         key={p.id}
                         label={`${p.name} (${p.grade})`}
                         selected={selectedProjectId === p.id}
@@ -778,14 +776,13 @@ export default function LogClimbModal({ visible, onClose, onSaved, existingClimb
                   </View>
                 )}
                 <TextInput
-                  style={[styles.input, { backgroundColor: colors.bgCard, borderColor: selectedProjectId ? colors.border : colors.accent, color: colors.textPrimary, fontFamily: FONTS.family.regular }]}
+                  style={[styles.input, { backgroundColor: colors.bgElevated, borderColor: 'transparent', color: colors.textPrimary, fontFamily: FONTS.family.regular }]}
                   placeholder="+ New project name..."
                   placeholderTextColor={colors.textMuted}
                   value={newProjectName}
                   onChangeText={t => { setNewProjectName(t); setSelectedProjectId(undefined); }}
                 />
                 </Section>
-                <Divider />
               </>
             )}
 
@@ -800,22 +797,21 @@ export default function LogClimbModal({ visible, onClose, onSaved, existingClimb
                       <Section id="type" active={activeSection === 'type'} onActivate={setActiveSection}>
                       <View style={styles.setupSummaryPills}>
                         <TouchableOpacity onPress={() => setTypeOpen(true)} activeOpacity={0.7}
-                          style={[styles.pill, styles.summaryPill, { borderColor: typeInfo.color, backgroundColor: typeInfo.color + '25' }]}>
+                          style={[styles.pill, styles.summaryPill, { backgroundColor: typeInfo.color }]}>
                           <View style={styles.summaryPillInner}>
-                            <Text style={[styles.pillText, { color: typeInfo.color, fontFamily: FONTS.family.medium }]}>{typeLabel}</Text>
-                            <Ionicons name="chevron-down" size={13} color={typeInfo.color} />
+                            <Text style={[styles.pillText, { color: onColor(typeInfo.color) }]}>{typeLabel}</Text>
+                            <Ionicons name="chevron-down" size={13} color={onColor(typeInfo.color)} />
                           </View>
                         </TouchableOpacity>
                       </View>
                       </Section>
-                      <Divider />
                     </>
                   );
                 })()}
                 {(typeOpen || editProjectMode) && (
                 <>
                 <Section id="type" active={activeSection === 'type'} onActivate={setActiveSection}>
-                <Text style={[styles.label, { color: colors.textMuted }]}>TYPE</Text>
+                <Text style={[styles.label, { color: colors.textPrimary }]}>Type</Text>
                 <View style={styles.row}>
                   {CLIMB_TYPES.map(ct => (
                     <TouchableOpacity
@@ -829,14 +825,12 @@ export default function LogClimbModal({ visible, onClose, onSaved, existingClimb
                       activeOpacity={0.7}
                       style={[
                         styles.pill,
-                        { borderColor: ct.id === climbType ? ct.color : colors.border },
-                        ct.id === climbType && { backgroundColor: ct.color + '25' },
+                        { backgroundColor: ct.id === climbType ? ct.color : colors.bgElevated },
                       ]}
                     >
                       <Text style={[
                         styles.pillText,
-                        { color: ct.id === climbType ? ct.color : colors.textSecondary,
-                          fontFamily: FONTS.family.medium },
+                        { color: ct.id === climbType ? onColor(ct.color) : colors.textPrimary },
                       ]}>{ct.label}</Text>
                     </TouchableOpacity>
                   ))}
@@ -845,7 +839,7 @@ export default function LogClimbModal({ visible, onClose, onSaved, existingClimb
                 {climbType === 'board' && !editProjectMode && (
                   <>
                   {boardName.trim() ? (
-                    <View style={[styles.attemptsRow, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
+                    <View style={[styles.attemptsRow, { backgroundColor: colors.bgElevated, borderColor: 'transparent' }]}>
                       <Text style={{ color: colors.textMuted, fontFamily: FONTS.family.regular, fontSize: FONTS.sizes.sm, marginRight: SPACING.sm }}>Board</Text>
                       <Text style={{ flex: 1, marginRight: SPACING.md, color: colors.textPrimary, fontFamily: FONTS.family.semibold, fontSize: FONTS.sizes.md }} numberOfLines={1}>
                         {boardLabel(boardName, boardAngle)}
@@ -866,7 +860,6 @@ export default function LogClimbModal({ visible, onClose, onSaved, existingClimb
                   </>
                 )}
                 </Section>
-                <Divider />
                 </>
                 )}
 
@@ -874,9 +867,9 @@ export default function LogClimbModal({ visible, onClose, onSaved, existingClimb
                 {climbType === 'board' && !editProjectMode && (
                   <>
                     <Section id="problem" active={activeSection === 'problem'} onActivate={setActiveSection}>
-                    <Text style={[styles.label, { color: colors.textMuted }]}>PROBLEM NAME</Text>
+                    <Text style={[styles.label, { color: colors.textPrimary }]}>Problem name</Text>
                     <TextInput
-                      style={[styles.input, { backgroundColor: colors.bgCard, borderColor: colors.border, color: colors.textPrimary, fontFamily: FONTS.family.regular }]}
+                      style={[styles.input, { backgroundColor: colors.bgElevated, borderColor: 'transparent', color: colors.textPrimary, fontFamily: FONTS.family.regular }]}
                       placeholder="Optional, e.g. Physical Graffiti"
                       placeholderTextColor={colors.textMuted}
                       value={routeName}
@@ -884,14 +877,13 @@ export default function LogClimbModal({ visible, onClose, onSaved, existingClimb
                       returnKeyType="done"
                     />
                     </Section>
-                    <Divider />
                   </>
                 )}
 
                 {!isTraining && (
                   <>
                     <Section id="grade" active={activeSection === 'grade'} onActivate={setActiveSection} activateOnTouch>
-                    <Text style={[styles.label, { color: colors.textMuted }]}>GRADE</Text>
+                    <Text style={[styles.label, { color: colors.textPrimary }]}>Grade</Text>
                     <GradePicker
                       gradeSystem={gradeSystem}
                       selected={grade}
@@ -899,9 +891,9 @@ export default function LogClimbModal({ visible, onClose, onSaved, existingClimb
                       onChange={(g) => { setGrade(g); setActiveSection('grade'); }}
                       isBoulder={climbType === 'boulder' || climbType === 'board'}
                       allowCustom={!isProject && !editProjectMode}
+                      solidColor={CLIMB_TYPES.find(t => t.id === climbType)?.color ?? colors.accent}
                     />
                     </Section>
-                    <Divider />
                   </>
                 )}
               </>
@@ -911,7 +903,7 @@ export default function LogClimbModal({ visible, onClose, onSaved, existingClimb
             {!isTraining && (
               <>
                 <Section id="outcome" active={activeSection === 'outcome'} onActivate={setActiveSection}>
-                <Text style={[styles.label, { color: colors.textMuted }]}>OUTCOME</Text>
+                <Text style={[styles.label, { color: colors.textPrimary }]}>Outcome</Text>
                 <View style={styles.row}>
                   {CLIMB_OUTCOMES
                     .filter(o => {
@@ -919,18 +911,18 @@ export default function LogClimbModal({ visible, onClose, onSaved, existingClimb
                       return ['top_rope', 'sport', 'trad'].includes(climbType) || o.id !== 'hang';
                     })
                     .map(o => (
-                      <Pill key={o.id} label={o.label} selected={outcome === o.id} color={o.color} onPress={() => setOutcome(o.id)} />
+                      <Pill solid key={o.id} label={o.label} selected={outcome === o.id} color={o.color} onPress={() => setOutcome(o.id)} />
                     ))}
                 </View>
                 {(outcome === 'attempt' || outcome === 'send' || outcome === 'hang') && (
-                  <View style={[styles.attemptsRow, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
+                  <View style={[styles.attemptsRow, { backgroundColor: colors.bgElevated, borderColor: 'transparent' }]}>
                     <Text style={[styles.attemptsLabel, { color: colors.textSecondary, fontFamily: FONTS.family.regular }]}>{outcome === 'hang' ? 'Hangs' : 'Attempts'}</Text>
                     <View style={styles.attemptsStepper}>
-                      <TouchableOpacity style={[styles.stepBtn, { backgroundColor: colors.bgElevated }]} onPress={() => setAttempts(String(Math.max(1, parseInt(attempts) - 1)))}>
+                      <TouchableOpacity style={[styles.stepBtn, { backgroundColor: colors.bgCard }]} onPress={() => setAttempts(String(Math.max(1, parseInt(attempts) - 1)))}>
                         <Text style={[styles.stepBtnText, { color: colors.textPrimary }]}>−</Text>
                       </TouchableOpacity>
                       <Text style={[styles.attemptsValue, { color: colors.textPrimary, fontFamily: FONTS.family.bold }]}>{attempts}</Text>
-                      <TouchableOpacity style={[styles.stepBtn, { backgroundColor: colors.bgElevated }]} onPress={() => setAttempts(String(parseInt(attempts) + 1))}>
+                      <TouchableOpacity style={[styles.stepBtn, { backgroundColor: colors.bgCard }]} onPress={() => setAttempts(String(parseInt(attempts) + 1))}>
                         <Text style={[styles.stepBtnText, { color: colors.textPrimary }]}>+</Text>
                       </TouchableOpacity>
                     </View>
@@ -962,7 +954,6 @@ export default function LogClimbModal({ visible, onClose, onSaved, existingClimb
                   )
                 )}
                 </Section>
-                <Divider />
               </>
             )}
 
@@ -970,14 +961,13 @@ export default function LogClimbModal({ visible, onClose, onSaved, existingClimb
             {!isTraining && (
               <>
                 <Section id="style" active={activeSection === 'style'} onActivate={setActiveSection}>
-                <Text style={[styles.label, { color: colors.textMuted }]}>STYLE</Text>
+                <Text style={[styles.label, { color: colors.textPrimary }]}>Style</Text>
                 <View style={styles.row}>
                   {CLIMB_STYLES.map(s => (
-                    <Pill key={s.id} label={s.label} selected={selectedStyles.includes(s.id)} onPress={() => toggleStyle(s.id)} />
+                    <Pill solid key={s.id} label={s.label} selected={selectedStyles.includes(s.id)} onPress={() => toggleStyle(s.id)} />
                   ))}
                 </View>
                 </Section>
-                <Divider />
               </>
             )}
 
@@ -985,7 +975,7 @@ export default function LogClimbModal({ visible, onClose, onSaved, existingClimb
             {!isTraining && environment === 'indoor' && climbType !== 'board' && (
               <>
                 <Section id="hold" active={activeSection === 'hold'} onActivate={setActiveSection}>
-                <Text style={[styles.label, { color: colors.textMuted }]}>HOLD COLOR</Text>
+                <Text style={[styles.label, { color: colors.textPrimary }]}>Hold color</Text>
                 <View style={styles.row}>
                   {HOLD_COLORS.map(c => {
                     const selected = holdColor === c.id;
@@ -1007,7 +997,6 @@ export default function LogClimbModal({ visible, onClose, onSaved, existingClimb
                   })}
                 </View>
                 </Section>
-                <Divider />
               </>
             )}
 
@@ -1015,10 +1004,10 @@ export default function LogClimbModal({ visible, onClose, onSaved, existingClimb
             {isTraining && (
               <>
                 <Section id="routine" active={activeSection === 'routine'} onActivate={setActiveSection}>
-                <Text style={[styles.label, { color: colors.textMuted }]}>ROUTINE</Text>
+                <Text style={[styles.label, { color: colors.textPrimary }]}>Routine</Text>
                 <TextInput
-                  style={[styles.input, styles.inputMulti, { backgroundColor: colors.bgCard, borderColor: colors.border, color: colors.textPrimary, fontFamily: FONTS.family.regular }]}
-                  placeholder="Describe your routine, sets, reps, hold types..."
+                  style={[styles.input, styles.inputMulti, { backgroundColor: colors.bgElevated, borderColor: 'transparent', color: colors.textPrimary, fontFamily: FONTS.family.regular }]}
+                  placeholder="Sets, reps, hold types..."
                   placeholderTextColor={colors.textMuted}
                   value={routine}
                   onChangeText={setRoutine}
@@ -1028,9 +1017,9 @@ export default function LogClimbModal({ visible, onClose, onSaved, existingClimb
                 {/* Lift/hangboard: notes share the routine's box */}
                 {isTraining && (
                   <>
-                    <Text style={[styles.label, { color: colors.textMuted, marginTop: SPACING.md }]}>NOTES</Text>
+                    <Text style={[styles.label, { color: colors.textPrimary, marginTop: SPACING.md }]}>Notes</Text>
                     <TextInput
-                      style={[styles.input, styles.inputMulti, { backgroundColor: colors.bgCard, borderColor: colors.border, color: colors.textPrimary, fontFamily: FONTS.family.regular }]}
+                      style={[styles.input, styles.inputMulti, { backgroundColor: colors.bgElevated, borderColor: 'transparent', color: colors.textPrimary, fontFamily: FONTS.family.regular }]}
                       placeholder="How'd it go?"
                       placeholderTextColor={colors.textMuted}
                       value={notes}
@@ -1041,7 +1030,6 @@ export default function LogClimbModal({ visible, onClose, onSaved, existingClimb
                   </>
                 )}
                 </Section>
-                {!isTraining && <Divider />}
               </>
             )}
 
@@ -1050,10 +1038,10 @@ export default function LogClimbModal({ visible, onClose, onSaved, existingClimb
                 so they only show on its first climb. Lift/hangboard notes sit in the routine box. */}
             {!isTraining && (
             <Section id="notes" active={activeSection === 'notes'} onActivate={setActiveSection} onLayout={(e) => { detailsYRef.current = e.nativeEvent.layout.y; }}>
-            <Text style={[styles.label, { color: colors.textMuted }]}>NOTES</Text>
+            <Text style={[styles.label, { color: colors.textPrimary }]}>Notes</Text>
             <View onLayout={(e) => { notesYRef.current = e.nativeEvent.layout.y; }}>
               <TextInput
-                style={[styles.input, styles.inputMulti, { backgroundColor: colors.bgCard, borderColor: colors.border, color: colors.textPrimary, fontFamily: FONTS.family.regular }]}
+                style={[styles.input, styles.inputMulti, { backgroundColor: colors.bgElevated, borderColor: 'transparent', color: colors.textPrimary, fontFamily: FONTS.family.regular }]}
                 placeholder="How'd this climb go?"
                 placeholderTextColor={colors.textMuted}
                 value={notes}
@@ -1072,12 +1060,11 @@ export default function LogClimbModal({ visible, onClose, onSaved, existingClimb
 
             {askLocation && (
               <>
-                <Divider />
                 <Section id="location" active={activeSection === 'location'} onActivate={setActiveSection}>
-                <Text style={[styles.label, { color: colors.textMuted }]}>LOCATION</Text>
-                {/* The picker brings its own bottom gap; trim it like the session screen does */}
-                <View style={{ marginBottom: -SPACING.sm }}>
-                  <LocationPicker value={location} onChange={setLocation} onOpenChange={open => { if (open) setActiveSection('location'); }} />
+                <Text style={[styles.label, { color: colors.textPrimary }]}>Location</Text>
+                {/* The picker brings its own bottom gap; trim it to match the other cards */}
+                <View style={{ marginBottom: -SPACING.xs }}>
+                  <LocationPicker filled value={location} onChange={setLocation} onOpenChange={open => { if (open) setActiveSection('location'); }} />
                 </View>
                 </Section>
               </>
@@ -1085,18 +1072,16 @@ export default function LogClimbModal({ visible, onClose, onSaved, existingClimb
 
             {askFriends && (
               <>
-                <Divider />
                 <Section id="friends" active={activeSection === 'friends'} onActivate={setActiveSection}>
-                <Text style={[styles.label, { color: colors.textMuted }]}>CLIMBING WITH</Text>
-                <FriendPicker selected={friends} onChange={setFriends} onOpenChange={open => { if (open) setActiveSection('friends'); }} />
+                <Text style={[styles.label, { color: colors.textPrimary }]}>Climbing with</Text>
+                <FriendPicker filled selected={friends} onChange={setFriends} onOpenChange={open => { if (open) setActiveSection('friends'); }} />
                 </Section>
               </>
             )}
 
             {/* Media */}
-            <Divider />
             <Section id="media" active={activeSection === 'media'} onActivate={setActiveSection}>
-            <Text style={[styles.label, { color: colors.textMuted }]}>MEDIA</Text>
+            <Text style={[styles.label, { color: colors.textPrimary }]}>Media</Text>
             {mediaItems.length > 0 ? (
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: SPACING.md }}>
                 {mediaItems.map((item, index) => (
@@ -1150,7 +1135,7 @@ export default function LogClimbModal({ visible, onClose, onSaved, existingClimb
               {namePrompt === 'board' ? "Used for every Board climb this session, unless you change it." : 'Give this climb a name to track it as a project.'}
             </Text>
             <View style={[styles.namePromptBox, { backgroundColor: colors.bg, borderColor: colors.border }]}>
-              <Text style={[styles.label, { color: colors.textMuted, marginBottom: 0 }]}>{namePrompt === 'board' ? 'BOARD NAME' : 'PROJECT NAME'}</Text>
+              <Text style={[styles.promptLabel, { color: colors.textMuted, marginBottom: 0 }]}>{namePrompt === 'board' ? 'BOARD NAME' : 'PROJECT NAME'}</Text>
               <TextInput
                 style={[styles.namePromptInput, { color: colors.textPrimary }]}
                 defaultValue={promptNameValue.current}
@@ -1164,7 +1149,7 @@ export default function LogClimbModal({ visible, onClose, onSaved, existingClimb
             </View>
             {namePrompt === 'board' && (
               <View style={[styles.namePromptBox, { backgroundColor: colors.bg, borderColor: colors.border }]}>
-                <Text style={[styles.label, { color: colors.textMuted, marginBottom: 0 }]}>ANGLE (OPTIONAL)</Text>
+                <Text style={[styles.promptLabel, { color: colors.textMuted, marginBottom: 0 }]}>ANGLE (OPTIONAL)</Text>
                 <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                   <TextInput
                     style={[styles.namePromptInput, { color: colors.textPrimary, minWidth: 40 }]}
@@ -1204,19 +1189,21 @@ const styles = StyleSheet.create({
   headerTitle: { fontSize: FONTS.sizes.lg },
   scroll: { flex: 1 },
   scrollContent: { padding: SPACING.lg },
-  // Fixed padding/border so highlighting a section doesn't shift anything
+  // Same card as the Stats page. The border is always there (clear until the
+  // section is active) so highlighting one doesn't shift anything.
   section: {
-    marginHorizontal: -SPACING.sm,
-    paddingHorizontal: SPACING.sm - 1,
-    paddingTop: SPACING.sm,
-    paddingBottom: SPACING.xs,
-    borderWidth: 1,
+    padding: SPACING.lg - 1.5,
+    paddingBottom: SPACING.sm,
+    marginBottom: SPACING.lg,
+    borderWidth: 1.5,
     borderColor: 'transparent',
-    borderRadius: 14,
+    borderRadius: 16,
+    shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.12, shadowRadius: 6, elevation: 3,
   },
-  label: { fontSize: FONTS.sizes.xs, letterSpacing: 1.5, marginBottom: SPACING.md },
+  promptLabel: { fontSize: FONTS.sizes.xs, letterSpacing: 1.5, marginBottom: SPACING.md },
+  label: { fontSize: FONTS.sizes.lg, fontFamily: FONTS.family.heavy, letterSpacing: -0.5, marginBottom: SPACING.md },
   row: { flexDirection: 'row', flexWrap: 'wrap' },
-  projectBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: SPACING.md, borderRadius: 10, borderWidth: 1, paddingVertical: SPACING.md },
+  projectBtn: { marginBottom: SPACING.sm, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: SPACING.md, borderRadius: 10, borderWidth: 1, paddingVertical: SPACING.md },
   projectBtnText: { fontSize: FONTS.sizes.md, fontFamily: FONTS.family.semibold },
   // Project name card (matches the end-session prompt in app/sessions.tsx)
   namePromptBackdrop: { ...StyleSheet.absoluteFillObject, justifyContent: 'center', padding: SPACING.lg, backgroundColor: 'rgba(0,0,0,0.45)' },
@@ -1230,7 +1217,7 @@ const styles = StyleSheet.create({
   namePromptSecondaryText: { fontSize: FONTS.sizes.sm, fontFamily: FONTS.family.regular },
   namePromptPrimary: { flex: 1, borderRadius: 8, paddingVertical: SPACING.md, alignItems: 'center' },
   namePromptPrimaryText: { color: '#fff', fontSize: FONTS.sizes.sm, fontFamily: FONTS.family.semibold },
-  attemptsRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: SPACING.md, borderRadius: 10, borderWidth: 1, padding: SPACING.md },
+  attemptsRow: { marginBottom: SPACING.sm, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: SPACING.md, borderRadius: 10, borderWidth: 1, padding: SPACING.md },
   attemptsLabel: { fontSize: FONTS.sizes.md },
   attemptsStepper: { flexDirection: 'row', alignItems: 'center', gap: SPACING.lg },
   stepBtn: { width: 32, height: 32, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
@@ -1241,9 +1228,9 @@ const styles = StyleSheet.create({
   mediaThumbnail: { width: 120, height: 120, borderRadius: 8, backgroundColor: '#222' },
   mediaAddTile: { borderWidth: 1, borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center' },
   swatchWrap: { borderWidth: 3, borderRadius: 24, padding: 2, marginRight: SPACING.xs, marginBottom: SPACING.xs },
-  pill: { borderWidth: 1, borderRadius: 10, paddingHorizontal: SPACING.md, paddingVertical: SPACING.sm, marginRight: SPACING.sm, marginBottom: SPACING.sm },
-  pillText: { fontSize: FONTS.sizes.sm, letterSpacing: 0.3 },
-  setupSummaryPills: { flexDirection: 'row', flexWrap: 'wrap', marginBottom: SPACING.xs },
+  pill: { borderWidth: 1, borderColor: 'transparent', borderRadius: 10, paddingHorizontal: SPACING.md, paddingVertical: SPACING.sm, marginRight: SPACING.sm, marginBottom: SPACING.sm },
+  pillText: { fontSize: FONTS.sizes.sm, fontFamily: FONTS.family.semibold, letterSpacing: 0.3 },
+  setupSummaryPills: { flexDirection: 'row', flexWrap: 'wrap' },
   summaryPillInner: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   summaryPill: { marginBottom: SPACING.sm },
   input: { borderRadius: 10, borderWidth: 1, fontSize: FONTS.sizes.md, padding: SPACING.md, marginBottom: SPACING.md },

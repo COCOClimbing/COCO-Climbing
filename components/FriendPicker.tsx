@@ -21,9 +21,11 @@ interface Props {
   onChange: (friends: SelectedFriend[]) => void;
   // Told when the picker sheet opens/closes (e.g. to highlight its card).
   onOpenChange?: (open: boolean) => void;
+  // Grey block with no outline, to match the Log Climb form
+  filled?: boolean;
 }
 
-export default function FriendPicker({ selected, onChange, onOpenChange }: Props) {
+export default function FriendPicker({ selected, onChange, onOpenChange, filled }: Props) {
   const { colors } = useTheme();
   const { user } = useAuth();
   const [modalVisible, setModalVisible] = useState(false);
@@ -88,11 +90,11 @@ export default function FriendPicker({ selected, onChange, onOpenChange }: Props
             <TouchableOpacity
               key={s.id}
               onPress={() => handleRemove(s.id)}
-              style={[styles.chip, { backgroundColor: colors.accentSoft, borderColor: colors.accent }]}
+              style={[styles.chip, { backgroundColor: filled ? colors.accent : colors.accentSoft, borderColor: colors.accent }]}
               activeOpacity={0.7}
             >
-              <Text style={[styles.chipText, { color: colors.accent }]}>{s.name}</Text>
-              <Text style={[styles.chipX, { color: colors.accent }]}>×</Text>
+              <Text style={[styles.chipText, { color: filled ? '#fff' : colors.accent }]}>{s.name}</Text>
+              <Text style={[styles.chipX, { color: filled ? '#fff' : colors.accent }]}>×</Text>
             </TouchableOpacity>
           ))}
         </View>
@@ -103,11 +105,11 @@ export default function FriendPicker({ selected, onChange, onOpenChange }: Props
           (the same nested-ScrollView conflict that LocationPicker below
           already avoids the same way). */}
       <TouchableOpacity
-        style={[styles.inputRow, { backgroundColor: colors.bgElevated, borderColor: colors.border }]}
+        style={[styles.inputRow, { backgroundColor: colors.bgElevated, borderColor: colors.border }, filled && styles.inputRowFilled]}
         onPress={() => setModalVisible(true)}
         activeOpacity={0.7}
       >
-        <Text style={[styles.placeholder, { color: colors.textMuted }]}>Search friends…</Text>
+        <Text style={[styles.placeholder, { color: colors.textMuted }, filled && { fontSize: FONTS.sizes.md }]}>Search friends…</Text>
       </TouchableOpacity>
 
       <Modal
@@ -254,6 +256,8 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     paddingHorizontal: SPACING.md,
   },
+  // Same height and corners as the location box
+  inputRowFilled: { borderColor: 'transparent', borderRadius: 10, marginBottom: SPACING.sm },
   placeholder: {
     fontSize: FONTS.sizes.sm,
     fontFamily: FONTS.family.regular,
