@@ -150,7 +150,7 @@ export function computeShareStats(data: ShareData): ShareStats {
   };
 }
 
-// Two-part labels break after the "+" for narrow columns: "Boulder +" over "Ropes".
+// Two-part labels break before the "+" for narrow columns: "Boulder" over "+ Ropes".
 export function stackTypeLabel(label?: string | null): string | null {
-  return label ? label.replace(' + ', ' +\n') : null;
+  return label ? label.replace(' + ', '\n+ ') : null;
 }
