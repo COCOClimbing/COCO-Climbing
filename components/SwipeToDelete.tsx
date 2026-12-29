@@ -14,12 +14,14 @@ interface Props {
   onDelete: () => void;
   disabled?: boolean;
   heightOffset?: number;
+  // Corner radius of the buttons, to match the card
+  radius?: number;
   onSwipeStart?: () => void;
   onSwipeEnd?: () => void;
   rightAction?: { label: string; color: string; onPress: () => void };
 }
 
-export default function SwipeToDelete({ children, onDelete, disabled, heightOffset = SPACING.md, onSwipeStart, onSwipeEnd, rightAction }: Props) {
+export default function SwipeToDelete({ children, onDelete, disabled, heightOffset = SPACING.md, radius = 12, onSwipeStart, onSwipeEnd, rightAction }: Props) {
   const { colors } = useTheme();
   const translateX = useRef(new Animated.Value(0)).current;
   const [cardHeight, setCardHeight] = useState(0);
@@ -126,6 +128,7 @@ export default function SwipeToDelete({ children, onDelete, disabled, heightOffs
         <Animated.View style={[styles.btn, {
           backgroundColor: colors.danger,
           height: btnHeight,
+          borderRadius: radius,
           width: REVEAL - GAP,
           top: 0,
           opacity: btnOpacity,
@@ -144,6 +147,7 @@ export default function SwipeToDelete({ children, onDelete, disabled, heightOffs
         <Animated.View style={[styles.btnLeft, {
           backgroundColor: rightAction.color,
           height: btnHeight,
+          borderRadius: radius,
           width: REVEAL - GAP,
           top: 0,
           opacity: rightBtnOpacity,

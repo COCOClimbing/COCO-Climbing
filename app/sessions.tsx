@@ -26,7 +26,7 @@ import ReorderList from '../components/ReorderList';
 import FriendPicker from '../components/FriendPicker';
 import ClimbCard from '../components/ClimbCard';
 import ClimbDetailModal from '../components/ClimbDetailModal';
-import { EmptyState, GradeBadge, HoldColorDot } from '../components/UI';
+import { EmptyState, GradeBadge, HoldColorDot, onColor } from '../components/UI';
 import LogClimbModal from '../components/LogClimbModal';
 import { ClimbPreset, PendingPresetClimb, getAllPresets, getPendingForSession, addPresetToSession, removePending, prunePending, prefillFromPending } from '../utils/presets';
 import PresetEditorModal, { presetClimbTitle } from '../components/PresetEditorModal';
@@ -1017,7 +1017,7 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
           activeOpacity={0.7}
           // Same box as the expanded header; the negative margin cancels the list's wider
           // padding so the card is the same width in both views
-          style={[styles.detailHeader, { backgroundColor: colors.bgCard, borderColor: colors.accent, borderWidth: 2, marginBottom: SPACING.md, marginHorizontal: SPACING.lg - SPACING.xl }]}
+          style={[styles.detailHeader, styles.solidCard, { backgroundColor: colors.bgCard, borderColor: colors.accent, borderWidth: 2, marginBottom: SPACING.lg, marginHorizontal: SPACING.lg - SPACING.xl }]}
           onPress={() => setActiveSessionExpanded(true)}
         >
           <View style={styles.activeBadgeRow}>
@@ -1031,7 +1031,7 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
             </View>
           ) : null}
           <View style={styles.detailTitleRow}>
-            <Text style={[styles.detailTitle, { color: activeTitle.trim() ? colors.textPrimary : colors.textMuted, flex: 1 }]}>
+            <Text style={[styles.detailTitle, styles.detailTitleHeavy, { color: activeTitle.trim() ? colors.textPrimary : colors.textMuted, flex: 1 }]}>
               {activeTitle.trim() || 'Add a Title'}
             </Text>
           </View>
@@ -1056,8 +1056,8 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
               </>
             )}
             {hardest && (
-              <View style={[styles.hardestBadge, { backgroundColor: hardestTypeColor + '25', borderColor: hardestTypeColor }]}>
-                <Text style={[styles.hardestText, { color: hardestTypeColor }]}>{hardest.grade}</Text>
+              <View style={[styles.hardestBadge, { backgroundColor: hardestTypeColor, borderColor: hardestTypeColor }]}>
+                <Text style={[styles.hardestText, { color: onColor(hardestTypeColor), fontFamily: FONTS.family.bold }]}>{hardest.grade}</Text>
               </View>
             )}
           </View>
@@ -1065,25 +1065,25 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
           {/* Actions — nested touchables claim their own taps, so these don't trigger the card's own onPress (expand) */}
           <View style={[styles.detailActions, { marginTop: SPACING.md }]}>
             <TouchableOpacity
-              style={[styles.logClimbBtn, { backgroundColor: colors.accent, flex: 1 }]}
+              style={[styles.logClimbBtn, styles.solidBtn, { backgroundColor: colors.accent, flex: 1 }]}
               onPress={requestEndSession}
               activeOpacity={0.8}
             >
               <Text style={styles.logClimbBtnText}>End Session</Text>
             </TouchableOpacity>
             <TouchableOpacity
-              style={[styles.secondaryBtn, { borderColor: colors.border }]}
+              style={[styles.secondaryBtn, styles.solidBtn, { backgroundColor: colors.bgElevated }]}
               onPress={() => setShareDay(activeSession)}
               activeOpacity={0.7}
             >
-              <Text style={[styles.secondaryBtnText, { color: colors.textSecondary }]}>Share</Text>
+              <Text style={[styles.secondaryBtnText, styles.solidBtnText, { color: colors.textPrimary }]}>Share</Text>
             </TouchableOpacity>
             <TouchableOpacity
-              style={[styles.secondaryBtn, { borderColor: colors.border }]}
+              style={[styles.secondaryBtn, styles.solidBtn, { backgroundColor: colors.bgElevated }]}
               onPress={() => setChangeDateSession(activeSession)}
               activeOpacity={0.7}
             >
-              <Text style={[styles.secondaryBtnText, { color: colors.textSecondary }]}>Edit Date</Text>
+              <Text style={[styles.secondaryBtnText, styles.solidBtnText, { color: colors.textPrimary }]}>Edit Date</Text>
             </TouchableOpacity>
           </View>
         </TouchableOpacity>
@@ -1103,7 +1103,7 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
           scrollEventThrottle={16}
         >
           {/* Header: badge, title, stats */}
-          <View style={[styles.detailHeader, { backgroundColor: colors.bgCard, borderColor: colors.accent, borderWidth: 2, marginBottom: SPACING.md }]}>
+          <View style={[styles.detailHeader, styles.solidCard, { backgroundColor: colors.bgCard, borderColor: colors.accent, borderWidth: 2, marginBottom: SPACING.md }]}>
             <View style={styles.activeBadgeRow}>
               <View style={[styles.activeDot, { backgroundColor: colors.accent }]} />
               <Text style={[styles.detailDay, { color: colors.accent }]}>ACTIVE SESSION</Text>
@@ -1119,7 +1119,7 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
               <View style={styles.detailTitleRow}>
                 <AutoGrowTextInput
                   containerStyle={{ flex: 1 }}
-                  style={[styles.detailTitle, styles.detailTitleInput, { color: colors.textPrimary }]}
+                  style={[styles.detailTitle, styles.detailTitleHeavy, styles.detailTitleInput, { color: colors.textPrimary }]}
                   defaultValue={activeTitle}
                   onChangeText={t => { activeTitleInputValue.current = t; }}
                   onEndEditing={e => {
@@ -1146,7 +1146,7 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
                 onPress={() => { activeTitleInputValue.current = activeTitle; setActiveEditingTitle(true); }}
                 activeOpacity={0.7}
               >
-                <Text style={[styles.detailTitle, { color: activeTitle.trim() ? colors.textPrimary : colors.textMuted, flex: 1 }]}>
+                <Text style={[styles.detailTitle, styles.detailTitleHeavy, { color: activeTitle.trim() ? colors.textPrimary : colors.textMuted, flex: 1 }]}>
                   {activeTitle.trim() || 'Add a Title'}
                 </Text>
                 <Ionicons name="pencil-outline" size={16} color={colors.textMuted} style={{ marginLeft: 6, marginTop: 3 }} />
@@ -1155,7 +1155,7 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
 
 
             <SessionStatsBlock day={activeSession} />
-            <SessionGradeChart climbs={activeSession.climbs} listOrder={!!activeSession.climbOrder?.length} />
+            <SessionGradeChart climbs={activeSession.climbs} listOrder={!!activeSession.climbOrder?.length} typeColors />
           </View>
 
           {/* Preset placeholders: tap to log, swipe to skip */}
@@ -1202,6 +1202,7 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
               autoScroll={climbAutoScroll}
               renderItem={(c, drag) => (
               <SwipeToDelete
+                radius={16}
                 disabled={drag.active}
                 onSwipeStart={() => detailScrollRef.current?.setNativeProps({ scrollEnabled: false })}
                 onSwipeEnd={() => detailScrollRef.current?.setNativeProps({ scrollEnabled: true })}
@@ -1219,6 +1220,7 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
                 <ClimbCard
                   climb={c}
                   compact
+                  solid
                   expandRoutine={!!trainingKind(activeSession.climbs)}
                   onEdit={() => { setEditingClimb(c); setLogModalVisible(true); }}
                   onPress={() => { setEditingClimb(c); setLogModalVisible(true); }}
@@ -1234,14 +1236,14 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
             />
           )}
 
-          <TouchableOpacity style={[styles.loadPresetBtn, { borderColor: colors.border }]} onPress={openPresetPicker}>
-            <Ionicons name="list-outline" size={16} color={colors.textSecondary} />
-            <Text style={[styles.loadPresetTxt, { color: colors.textSecondary }]}>Load preset</Text>
+          <TouchableOpacity style={[styles.loadPresetBtn, styles.solidBtn, { backgroundColor: colors.bgElevated }]} onPress={openPresetPicker}>
+            <Ionicons name="list-outline" size={16} color={colors.textPrimary} />
+            <Text style={[styles.loadPresetTxt, styles.solidBtnText, { color: colors.textPrimary }]}>Load preset</Text>
           </TouchableOpacity>
 
           {/* Notes */}
-          <View ref={notesCardRef} style={[styles.metaCard, { backgroundColor: colors.bg, borderColor: colors.border }, activeEditingNotes && [styles.metaCardFocused, { borderColor: colors.accent }]]}>
-            <Text style={[styles.metaLabel, { color: colors.textMuted }]}>NOTES</Text>
+          <View ref={notesCardRef} style={[styles.metaCard, styles.solidCard, { backgroundColor: colors.bgCard }, activeEditingNotes && { borderColor: colors.accent }]}>
+            <Text style={[styles.solidTitle, { color: colors.textPrimary }]}>Notes</Text>
             {/* Overall note for the session; also shown under the title in the feed */}
             {activeEditingNotes ? (
               <AutoGrowTextInput
@@ -1267,10 +1269,11 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
           </View>
 
           {/* Location */}
-          <View style={[styles.metaCard, { backgroundColor: colors.bg, borderColor: colors.border }, openPickerCard === 'location' && [styles.metaCardFocused, { borderColor: colors.accent }]]}>
-            <Text style={[styles.metaLabel, { color: colors.textMuted }]}>LOCATION</Text>
+          <View style={[styles.metaCard, styles.solidCard, { backgroundColor: colors.bgCard }, openPickerCard === 'location' && { borderColor: colors.accent }]}>
+            <Text style={[styles.solidTitle, { color: colors.textPrimary }]}>Location</Text>
             <View style={{ marginBottom: -SPACING.md }}>
               <LocationPicker
+                filled
                 onOpenChange={open => setOpenPickerCard(open ? 'location' : null)}
                 value={activeLocation}
                 onChange={(loc) => {
@@ -1282,25 +1285,29 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
           </View>
 
           {/* Climbing With */}
-          <View style={[styles.metaCard, { backgroundColor: colors.bg, borderColor: colors.border }, openPickerCard === 'friends' && [styles.metaCardFocused, { borderColor: colors.accent }]]}>
-            <Text style={[styles.metaLabel, { color: colors.textMuted }]}>CLIMBING WITH</Text>
-            <FriendPicker
-              onOpenChange={open => setOpenPickerCard(open ? 'friends' : null)}
-              selected={activeFriends}
-              onChange={(names) => {
-                setActiveFriends(names);
-                handleSaveActiveSessionMeta(activeSession.sessionId, activeNotes, names, activeLocation, activeMediaItems);
-              }}
-            />
+          <View style={[styles.metaCard, styles.solidCard, { backgroundColor: colors.bgCard }, openPickerCard === 'friends' && { borderColor: colors.accent }]}>
+            <Text style={[styles.solidTitle, { color: colors.textPrimary }]}>Climbing with</Text>
+            {/* The filled box brings its own bottom margin */}
+            <View style={{ marginBottom: -SPACING.sm }}>
+              <FriendPicker
+                filled
+                onOpenChange={open => setOpenPickerCard(open ? 'friends' : null)}
+                selected={activeFriends}
+                onChange={(names) => {
+                  setActiveFriends(names);
+                  handleSaveActiveSessionMeta(activeSession.sessionId, activeNotes, names, activeLocation, activeMediaItems);
+                }}
+              />
+            </View>
           </View>
 
           {/* Media */}
-          <View style={[styles.metaCard, { backgroundColor: colors.bg, borderColor: colors.border }]}>
-            <Text style={[styles.metaLabel, { color: colors.textMuted }]}>MEDIA</Text>
+          <View style={[styles.metaCard, styles.solidCard, { backgroundColor: colors.bgCard }]}>
+            <Text style={[styles.solidTitle, { color: colors.textPrimary }]}>Media</Text>
             {allActiveMedia.length > 0 ? (
               <TabSwipeGuard><ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: SPACING.sm }}>
                 <TouchableOpacity
-                  style={[styles.mediaThumbnail, styles.mediaAddTile, { marginRight: SPACING.sm, borderColor: colors.border, backgroundColor: colors.bg }]}
+                  style={[styles.mediaThumbnail, styles.mediaAddTile, { marginRight: SPACING.sm, borderColor: 'transparent', backgroundColor: colors.bgElevated }]}
                   onPress={() => handlePickActiveSessionMedia(activeSession.sessionId, activeMediaItems, setActiveMediaItems, activeNotes, activeFriends, activeLocation)}
                   activeOpacity={0.7}
                 >
@@ -1321,11 +1328,11 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
               </ScrollView></TabSwipeGuard>
             ) : (
               <TouchableOpacity
-                style={[styles.mediaBtn, { borderColor: colors.border, backgroundColor: colors.bg }]}
+                style={[styles.mediaBtn, styles.solidBtn, { backgroundColor: colors.bgElevated }]}
                 onPress={() => handlePickActiveSessionMedia(activeSession.sessionId, activeMediaItems, setActiveMediaItems, activeNotes, activeFriends, activeLocation)}
                 activeOpacity={0.7}
               >
-                <Text style={[styles.mediaBtnText, { color: colors.textSecondary }]}>+ Add Photo or Video</Text>
+                <Text style={[styles.mediaBtnText, styles.solidBtnText, { color: colors.textPrimary }]}>+ Add Photo or Video</Text>
               </TouchableOpacity>
             )}
           </View>
@@ -1333,25 +1340,25 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
           {/* Actions */}
           <View style={styles.detailActions}>
             <TouchableOpacity
-              style={[styles.logClimbBtn, { backgroundColor: colors.accent, flex: 1 }]}
+              style={[styles.logClimbBtn, styles.solidBtn, { backgroundColor: colors.accent, flex: 1 }]}
               onPress={requestEndSession}
               activeOpacity={0.8}
             >
               <Text style={styles.logClimbBtnText}>End Session</Text>
             </TouchableOpacity>
             <TouchableOpacity
-              style={[styles.secondaryBtn, { borderColor: colors.border }]}
+              style={[styles.secondaryBtn, styles.solidBtn, { backgroundColor: colors.bgElevated }]}
               onPress={() => setShareDay(activeSession)}
               activeOpacity={0.7}
             >
-              <Text style={[styles.secondaryBtnText, { color: colors.textSecondary }]}>Share</Text>
+              <Text style={[styles.secondaryBtnText, styles.solidBtnText, { color: colors.textPrimary }]}>Share</Text>
             </TouchableOpacity>
             <TouchableOpacity
-              style={[styles.secondaryBtn, { borderColor: colors.border }]}
+              style={[styles.secondaryBtn, styles.solidBtn, { backgroundColor: colors.bgElevated }]}
               onPress={() => setChangeDateSession(activeSession)}
               activeOpacity={0.7}
             >
-              <Text style={[styles.secondaryBtnText, { color: colors.textSecondary }]}>Edit Date</Text>
+              <Text style={[styles.secondaryBtnText, styles.solidBtnText, { color: colors.textPrimary }]}>Edit Date</Text>
             </TouchableOpacity>
           </View>
         </ScrollView>
@@ -1396,7 +1403,7 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
           scrollEventThrottle={16}
         >
           {/* Session header */}
-          <View style={[styles.detailHeader, { backgroundColor: colors.bgCard, borderColor: editingTitle ? colors.accent : colors.border, borderWidth: editingTitle ? 1.5 : 1 }]}>
+          <View style={[styles.detailHeader, styles.solidCard, { backgroundColor: colors.bgCard, borderColor: editingTitle ? colors.accent : 'transparent' }]}>
             <View style={styles.detailHeaderTop}>
               <Text style={[styles.detailDay, { color: colors.textMuted }]}>{label.top} · {label.bottom}</Text>
             </View>
@@ -1411,7 +1418,7 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
               <View style={styles.detailTitleRow}>
                 <AutoGrowTextInput
                   containerStyle={{ flex: 1 }}
-                  style={[styles.detailTitle, styles.detailTitleInput, { color: colors.textPrimary }]}
+                  style={[styles.detailTitle, styles.detailTitleHeavy, styles.detailTitleInput, { color: colors.textPrimary }]}
                   defaultValue={sessionTitle}
                   onChangeText={t => { titleInputValue.current = t; }}
                   onEndEditing={e => handleSaveTitle(e.nativeEvent.text.trim())}
@@ -1433,7 +1440,7 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
                 onPress={() => { titleInputValue.current = sessionTitle; setEditingTitle(true); }}
                 activeOpacity={0.7}
               >
-                <Text style={[styles.detailTitle, { color: colors.textPrimary, flex: 1 }]}>
+                <Text style={[styles.detailTitle, styles.detailTitleHeavy, { color: colors.textPrimary, flex: 1 }]}>
                   {sessionTitle.trim() || sessionTimeOfDay(day)}
                 </Text>
                 <Ionicons name="pencil-outline" size={16} color={colors.textMuted} style={{ marginLeft: 6, marginTop: 3 }} />
@@ -1442,10 +1449,10 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
 
 
             <SessionStatsBlock day={day} />
-            <SessionGradeChart climbs={day.climbs} listOrder={!!day.climbOrder?.length} />
+            <SessionGradeChart climbs={day.climbs} listOrder={!!day.climbOrder?.length} typeColors />
           </View>
 
-          <SessionAwards badges={badgesBySession[day.sessionId]} trophies={trophiesBySession[day.sessionId]} colors={colors} style={{ marginBottom: SPACING.md }} />
+          <SessionAwards badges={badgesBySession[day.sessionId]} trophies={trophiesBySession[day.sessionId]} colors={colors} style={{ marginBottom: SPACING.md }} boldTitle />
 
           {/* Climbs — first, so opening a past session shows its data before the edit panels */}
           {displayClimbs.length === 0 ? (
@@ -1460,6 +1467,7 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
               autoScroll={climbAutoScroll}
               renderItem={(c, drag) => (
               <SwipeToDelete
+                radius={16}
                 disabled={drag.active}
                 onSwipeStart={() => detailScrollRef.current?.setNativeProps({ scrollEnabled: false })}
                 onSwipeEnd={() => detailScrollRef.current?.setNativeProps({ scrollEnabled: true })}
@@ -1468,6 +1476,7 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
                 <ClimbCard
                   climb={c}
                   compact
+                  solid
                   showRoutineLink
                   expandRoutine={!!trainingKind(displayClimbs)}
                   onEdit={() => { setEditingClimb(c); setLogModalVisible(true); }}
@@ -1480,22 +1489,22 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
             />
           )}
           {displayClimbs.length > 0 && (
-            <TouchableOpacity style={[styles.loadPresetBtn, { borderColor: colors.border, marginTop: SPACING.sm, marginBottom: 0 }]} onPress={() => saveSessionAsPreset(day)}>
-              <Ionicons name="bookmark-outline" size={16} color={colors.textSecondary} />
-              <Text style={[styles.loadPresetTxt, { color: colors.textSecondary }]}>Save climbs as preset</Text>
+            <TouchableOpacity style={[styles.loadPresetBtn, styles.solidBtn, { backgroundColor: colors.bgElevated, marginTop: SPACING.sm, marginBottom: 0 }]} onPress={() => saveSessionAsPreset(day)}>
+              <Ionicons name="bookmark-outline" size={16} color={colors.textPrimary} />
+              <Text style={[styles.loadPresetTxt, styles.solidBtnText, { color: colors.textPrimary }]}>Save climbs as preset</Text>
             </TouchableOpacity>
           )}
           <TouchableOpacity
-            style={[styles.secondaryBtn, { borderColor: colors.border, marginTop: SPACING.sm, marginBottom: SPACING.lg }]}
+            style={[styles.secondaryBtn, styles.solidBtn, { backgroundColor: colors.bgElevated, marginTop: SPACING.sm, marginBottom: SPACING.lg }]}
             onPress={() => openLogModal(day.sessionId)}
             activeOpacity={0.7}
           >
-            <Text style={[styles.secondaryBtnText, { color: colors.textSecondary }]}>+ Add Climb</Text>
+            <Text style={[styles.secondaryBtnText, styles.solidBtnText, { color: colors.textPrimary }]}>+ Add Climb</Text>
           </TouchableOpacity>
 
           {/* Notes */}
-          <View ref={notesCardRef} style={[styles.metaCard, { backgroundColor: colors.bgCard, borderColor: colors.border }, editingNotes && [styles.metaCardFocused, { borderColor: colors.accent }]]}>
-            <Text style={[styles.metaLabel, { color: colors.textMuted }]}>NOTES</Text>
+          <View ref={notesCardRef} style={[styles.metaCard, styles.solidCard, { backgroundColor: colors.bgCard }, editingNotes && { borderColor: colors.accent }]}>
+            <Text style={[styles.solidTitle, { color: colors.textPrimary }]}>Notes</Text>
             {/* Overall note for the session; also shown under the title in the feed */}
             {editingNotes ? (
               <AutoGrowTextInput
@@ -1521,10 +1530,11 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
           </View>
 
           {/* Location */}
-          <View style={[styles.metaCard, { backgroundColor: colors.bgCard, borderColor: colors.border }, openPickerCard === 'location' && [styles.metaCardFocused, { borderColor: colors.accent }]]}>
-            <Text style={[styles.metaLabel, { color: colors.textMuted }]}>LOCATION</Text>
+          <View style={[styles.metaCard, styles.solidCard, { backgroundColor: colors.bgCard }, openPickerCard === 'location' && { borderColor: colors.accent }]}>
+            <Text style={[styles.solidTitle, { color: colors.textPrimary }]}>Location</Text>
             <View style={{ marginBottom: -SPACING.md }}>
               <LocationPicker
+                filled
                 onOpenChange={open => setOpenPickerCard(open ? 'location' : null)}
                 value={sessionLocation}
                 onChange={(loc) => {
@@ -1536,26 +1546,30 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
           </View>
 
           {/* Climbing With */}
-          <View style={[styles.metaCard, { backgroundColor: colors.bgCard, borderColor: colors.border }, openPickerCard === 'friends' && [styles.metaCardFocused, { borderColor: colors.accent }]]}>
-            <Text style={[styles.metaLabel, { color: colors.textMuted }]}>CLIMBING WITH</Text>
-            <FriendPicker
-              onOpenChange={open => setOpenPickerCard(open ? 'friends' : null)}
-              selected={sessionFriends}
-              onChange={(names) => {
-                setSessionFriends(names);
-                setSelectedDay(prev => prev ? { ...prev, friends: names } : null);
-                handleSaveSessionMeta(sessionNotes, names, sessionLocation, sessionMediaItems);
-              }}
-            />
+          <View style={[styles.metaCard, styles.solidCard, { backgroundColor: colors.bgCard }, openPickerCard === 'friends' && { borderColor: colors.accent }]}>
+            <Text style={[styles.solidTitle, { color: colors.textPrimary }]}>Climbing with</Text>
+            {/* The filled box brings its own bottom margin */}
+            <View style={{ marginBottom: -SPACING.sm }}>
+              <FriendPicker
+                filled
+                onOpenChange={open => setOpenPickerCard(open ? 'friends' : null)}
+                selected={sessionFriends}
+                onChange={(names) => {
+                  setSessionFriends(names);
+                  setSelectedDay(prev => prev ? { ...prev, friends: names } : null);
+                  handleSaveSessionMeta(sessionNotes, names, sessionLocation, sessionMediaItems);
+                }}
+              />
+            </View>
           </View>
 
           {/* Media */}
-          <View style={[styles.metaCard, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
-            <Text style={[styles.metaLabel, { color: colors.textMuted }]}>MEDIA</Text>
+          <View style={[styles.metaCard, styles.solidCard, { backgroundColor: colors.bgCard }]}>
+            <Text style={[styles.solidTitle, { color: colors.textPrimary }]}>Media</Text>
             {allMedia.length > 0 ? (
               <TabSwipeGuard><ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: SPACING.sm }}>
                 <TouchableOpacity
-                  style={[styles.mediaThumbnail, styles.mediaAddTile, { marginRight: SPACING.sm, borderColor: colors.border, backgroundColor: colors.bg }]}
+                  style={[styles.mediaThumbnail, styles.mediaAddTile, { marginRight: SPACING.sm, borderColor: 'transparent', backgroundColor: colors.bgElevated }]}
                   onPress={handlePickSessionMedia}
                   activeOpacity={0.7}
                 >
@@ -1576,11 +1590,11 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
               </ScrollView></TabSwipeGuard>
             ) : (
               <TouchableOpacity
-                style={[styles.mediaBtn, { borderColor: colors.border, backgroundColor: colors.bg }]}
+                style={[styles.mediaBtn, styles.solidBtn, { backgroundColor: colors.bgElevated }]}
                 onPress={handlePickSessionMedia}
                 activeOpacity={0.7}
               >
-                <Text style={[styles.mediaBtnText, { color: colors.textSecondary }]}>+ Add Photo or Video</Text>
+                <Text style={[styles.mediaBtnText, styles.solidBtnText, { color: colors.textPrimary }]}>+ Add Photo or Video</Text>
               </TouchableOpacity>
             )}
           </View>
@@ -1588,18 +1602,18 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
           {/* Actions */}
           <View style={styles.detailActions}>
             <TouchableOpacity
-              style={[styles.secondaryBtn, { borderColor: colors.border, flex: 1 }]}
+              style={[styles.secondaryBtn, styles.solidBtn, { backgroundColor: colors.bgElevated, flex: 1 }]}
               onPress={() => setChangeDateSession(day)}
               activeOpacity={0.7}
             >
-              <Text style={[styles.secondaryBtnText, { color: colors.textSecondary }]}>Edit Date</Text>
+              <Text style={[styles.secondaryBtnText, styles.solidBtnText, { color: colors.textPrimary }]}>Edit Date</Text>
             </TouchableOpacity>
             <TouchableOpacity
-              style={[styles.secondaryBtn, { borderColor: colors.danger }]}
+              style={[styles.secondaryBtn, styles.solidBtn, { backgroundColor: colors.bgElevated }]}
               onPress={() => handleDeleteSession(day)}
               activeOpacity={0.7}
             >
-              <Text style={[styles.secondaryBtnText, { color: colors.danger }]}>Delete Session</Text>
+              <Text style={[styles.secondaryBtnText, styles.solidBtnText, { color: colors.danger }]}>Delete Session</Text>
             </TouchableOpacity>
           </View>
         </ScrollView>
@@ -1934,12 +1948,15 @@ const styles = StyleSheet.create({
     padding: SPACING.lg,
     gap: SPACING.sm,
   },
-  // Highlighted border while the card is being typed in; padding drops by the extra
-  // border width so the contents don't shift
-  metaCardFocused: {
-    borderWidth: 1.5,
-    padding: SPACING.lg - 0.5,
+  // Stats page look, used by the opened session views
+  solidCard: {
+    borderWidth: 1.5, borderColor: 'transparent', borderRadius: 16,
+    shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.12, shadowRadius: 6, elevation: 3,
   },
+  solidTitle: { fontSize: FONTS.sizes.lg, fontFamily: FONTS.family.heavy, letterSpacing: -0.5 },
+  detailTitleHeavy: { fontFamily: FONTS.family.heavy, letterSpacing: -0.5 },
+  solidBtn: { borderWidth: 0, borderRadius: 10, paddingVertical: SPACING.md },
+  solidBtnText: { fontFamily: FONTS.family.semibold },
   metaLabel: {
     fontSize: FONTS.sizes.xs,
     fontFamily: FONTS.family.semibold,

@@ -16,6 +16,7 @@ export interface GraphPoint {
   grade: string;
   score: number;  // GRADE_DIFFICULTY score — shared by every system in a discipline
   sent: boolean;  // send or flash
+  type: string;   // climb type, for its color
 }
 
 export interface SessionGraph {
@@ -62,7 +63,7 @@ export function sessionGraphs(climbs: GraphClimb[], opts?: { listOrder?: boolean
     group.forEach(c => {
       const score = GRADE_DIFFICULTY[c.gradeSystem]?.[c.grade];
       if (score == null) return;
-      points.push({ grade: c.grade, score, sent: c.outcome === 'send' || c.outcome === 'flash' });
+      points.push({ grade: c.grade, score, sent: c.outcome === 'send' || c.outcome === 'flash', type: c.type });
     });
     if (points.length === 0) return;
 

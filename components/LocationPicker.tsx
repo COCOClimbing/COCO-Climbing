@@ -123,9 +123,11 @@ interface Props {
   onChange: (value: string) => void;
   // Told when the picker sheet opens/closes (e.g. to highlight its card).
   onOpenChange?: (open: boolean) => void;
+  // Grey block with no outline, to match the Log Climb form
+  filled?: boolean;
 }
 
-export default function LocationPicker({ value, onChange, onOpenChange }: Props) {
+export default function LocationPicker({ value, onChange, onOpenChange, filled }: Props) {
   const { colors } = useTheme();
   const [modalVisible, setModalVisible] = useState(false);
   const [searchText, setSearchText] = useState('');
@@ -260,7 +262,7 @@ export default function LocationPicker({ value, onChange, onOpenChange }: Props)
   return (
     <>
       <TouchableOpacity
-        style={[styles.field, { backgroundColor: colors.bgCard, borderColor: colors.border }]}
+        style={[styles.field, { backgroundColor: colors.bgCard, borderColor: colors.border }, filled && { backgroundColor: colors.bgElevated, borderColor: 'transparent' }]}
         onPress={() => setModalVisible(true)}
         activeOpacity={0.7}
       >

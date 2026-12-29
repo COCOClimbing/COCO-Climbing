@@ -27,16 +27,20 @@ interface Props {
   onEdit?: () => void;
   // TrainingEntry only: session photos to include in its MEDIA box
   extraMedia?: string[];
+  // Stats page look: shadowed card, grade filled with the climb type's color
+  solid?: boolean;
+  // With solid: a flat grey block, for climbs listed inside another card
+  inset?: boolean;
 }
 
-export default function ClimbCard({ climb, onPress, onLongPress, onPressOut, compact, onIncrementAttempts, showRoutineLink, expandRoutine, onEdit, extraMedia }: Props) {
+export default function ClimbCard({ climb, onPress, onLongPress, onPressOut, compact, onIncrementAttempts, showRoutineLink, expandRoutine, onEdit, extraMedia, solid, inset }: Props) {
   const { colors } = useTheme();
   const typeInfo = CLIMB_TYPES.find(t => t.id === climb.type);
   const dateStr = format(parseISO(climb.date), compact ? 'MMM d' : 'EEE, MMM d · h:mm a');
   const isTraining = climb.type === 'hangboard' || climb.type === 'lift';
   const routine = isTraining ? climb.routine?.trim() : undefined;
 
-  if (isTraining && expandRoutine) return <TrainingEntry climb={climb} onEdit={onEdit} extraMedia={extraMedia} />;
+  if (isTraining && expandRoutine) return <TrainingEntry climb={climb} onEdit={onEdit} extraMedia={extraMedia} solid={solid} inset={inset} />;
 
   return (
     <TouchableOpacity
@@ -49,12 +53,14 @@ export default function ClimbCard({ climb, onPress, onLongPress, onPressOut, com
         styles.card,
         compact ? styles.cardCompact : null,
         { backgroundColor: colors.bgCard, borderColor: colors.border },
+        solid && styles.cardSolid,
+        inset && [styles.cardInset, { backgroundColor: colors.bgElevated }],
       ]}
     >
       <View style={styles.topRow}>
         {!isTraining && (
           <View style={styles.gradeGroup}>
-            <GradeBadge grade={climb.grade} outcome={climb.outcome} />
+            <GradeBadge grade={climb.grade} outcome={climb.outcome} colorOverride={solid ? typeInfo?.color : undefined} solid={solid} />
             {climb.holdColor ? <HoldColorDot colorId={climb.holdColor} /> : null}
           </View>
         )}
@@ -69,16 +75,16 @@ export default function ClimbCard({ climb, onPress, onLongPress, onPressOut, com
             )}
             {/* Marks an attempt/send on one of the climber's own projects */}
             {(climb.projectId || climb.projectName) && (
-              <View style={[styles.projectPill, { backgroundColor: colors.accent + '20' }]}>
-                <Ionicons name="flag" size={11} color={colors.accent} />
-                <Text style={[styles.projectPillText, { color: colors.accent }]}>Project</Text>
+              <View style={[styles.projectPill, { backgroundColor: solid ? colors.accent : colors.accent + '20' }]}>
+                <Ionicons name="flag" size={11} color={solid ? '#fff' : colors.accent} />
+                <Text style={[styles.projectPillText, { color: solid ? '#fff' : colors.accent }]}>Project</Text>
               </View>
             )}
-            <OutcomeBadge outcome={climb.outcome} />
+            <OutcomeBadge outcome={climb.outcome} solid={solid} />
           </View>
         )}
         {/* Lift/hangboard get a badge in their type color in the grade's spot, instead of a type line */}
-        {isTraining && <GradeBadge grade={typeInfo?.label ?? ''} outcome="" colorOverride={typeInfo?.color} />}
+        {isTraining && <GradeBadge grade={typeInfo?.label ?? ''} outcome="" colorOverride={typeInfo?.color} solid={solid} />}
       </View>
       <View style={styles.midRow}>
         {!isTraining && (
@@ -97,8 +103,8 @@ export default function ClimbCard({ climb, onPress, onLongPress, onPressOut, com
         // as legibly possible.
         <View style={compact ? styles.stylesRowCompact : styles.stylesRow}>
           {climb.styles.map(s => (
-            <View key={s} style={[compact ? styles.styleTagCompact : styles.styleTag, { backgroundColor: colors.bgElevated }]}>
-              <Text style={[styles.styleTagText, { color: colors.textMuted }]}>{s}</Text>
+            <View key={s} style={[compact ? styles.styleTagCompact : styles.styleTag, { backgroundColor: inset ? colors.bgCard : colors.bgElevated }]}>
+              <Text style={[styles.styleTagText, { color: solid ? colors.textPrimary : colors.textMuted }]}>{s}</Text>
             </View>
           ))}
         </View>
@@ -136,9 +142,9 @@ export default function ClimbCard({ climb, onPress, onLongPress, onPressOut, com
               onPress={onIncrementAttempts}
               activeOpacity={0.7}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              style={[styles.incrementBtn, { borderColor: colors.border }]}
+              style={[styles.incrementBtn, { borderColor: colors.border }, solid && { borderColor: 'transparent', backgroundColor: colors.bgElevated }]}
             >
-              <Text style={[styles.incrementBtnText, { color: colors.textMuted }]}>+</Text>
+              <Text style={[styles.incrementBtnText, { color: solid ? colors.textPrimary : colors.textMuted }]}>+</Text>
             </TouchableOpacity>
           )}
         </View>
@@ -150,6 +156,11 @@ export default function ClimbCard({ climb, onPress, onLongPress, onPressOut, com
 const styles = StyleSheet.create({
   card: { borderRadius: 12, borderWidth: 1, padding: SPACING.lg, marginBottom: SPACING.md },
   cardCompact: { padding: SPACING.md, marginBottom: SPACING.sm },
+  cardSolid: {
+    borderColor: 'transparent', borderRadius: 16, marginBottom: SPACING.md,
+    shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.12, shadowRadius: 6, elevation: 3,
+  },
+  cardInset: { borderRadius: 12, marginBottom: 0, shadowOpacity: 0, elevation: 0 },
   topRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: SPACING.sm },
   gradeGroup: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm, flexShrink: 1, marginRight: SPACING.sm },
   badgeGroup: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 },

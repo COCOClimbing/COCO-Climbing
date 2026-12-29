@@ -15,20 +15,31 @@ interface PillProps {
   color?: string;
   small?: boolean;
   icon?: string;
+  // Stats page look: a grey block, filled with its colour when picked
+  solid?: boolean;
 }
 
-export function Pill({ label, selected, onPress, color, small, icon }: PillProps) {
+// Text that reads on a solid colour: white, or near-black on light ones (Flash, Board, Lift)
+export function onColor(hex: string): string {
+  const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+  return (r * 299 + g * 587 + b * 114) / 1000 > 150 ? '#1A1A18' : '#fff';
+}
+
+export function Pill({ label, selected, onPress, color, small, icon, solid }: PillProps) {
   const { colors } = useTheme();
   const accentColor = color || colors.accent;
   return (
     <TouchableOpacity
       onPress={onPress}
       activeOpacity={0.7}
+      accessibilityRole="button"
+      accessibilityState={{ selected: !!selected }}
       style={[
         styles.pill,
         small && styles.pillSmall,
         selected && { backgroundColor: accentColor + '25', borderColor: accentColor },
         !selected && { borderColor: colors.border },
+        solid && { borderColor: 'transparent', backgroundColor: selected ? accentColor : colors.bgElevated },
       ]}
     >
       {icon && <Text style={[styles.pillIcon, small && { fontSize: 12 }]}>{icon}</Text>}
@@ -37,6 +48,7 @@ export function Pill({ label, selected, onPress, color, small, icon }: PillProps
         small && styles.pillTextSmall,
         selected && { color: accentColor },
         !selected && { color: colors.textSecondary },
+        solid && { fontFamily: FONTS.family.semibold, color: selected ? onColor(accentColor) : colors.textPrimary },
       ]}>
         {label}
       </Text>
@@ -70,7 +82,8 @@ export function Card({ children, style }: { children: React.ReactNode; style?: a
 // ─── Grade Badge ─────────────────────────────────────────────────────────────
 
 // colorOverride: use a fixed color instead of the outcome's (e.g. the grey Lift badge)
-export function GradeBadge({ grade, outcome, colorOverride }: { grade: string; outcome: string; colorOverride?: string }) {
+// solid: filled with its color, to match the Stats page
+export function GradeBadge({ grade, outcome, colorOverride, solid }: { grade: string; outcome: string; colorOverride?: string; solid?: boolean }) {
   const { colors } = useTheme();
   const color = colorOverride ??
     (outcome === 'flash' ? colors.accentGold :
@@ -80,9 +93,9 @@ export function GradeBadge({ grade, outcome, colorOverride }: { grade: string; o
     colors.accentBlue);
 
   return (
-    <View style={[styles.gradeBadge, { backgroundColor: color + '20', borderColor: color }]}>
+    <View style={[styles.gradeBadge, { backgroundColor: solid ? color : color + '20', borderColor: color }]}>
       {/* Custom grades can be long (24 chars): one line, shrink then truncate */}
-      <Text style={[styles.gradeText, { color }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{grade}</Text>
+      <Text style={[styles.gradeText, { color: solid ? onColor(color) : color }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{grade}</Text>
     </View>
   );
 }
@@ -106,7 +119,7 @@ export function HoldColorDot({ colorId, size = 14 }: { colorId: HoldColorId; siz
 
 // ─── Outcome Badge ───────────────────────────────────────────────────────────
 
-export function OutcomeBadge({ outcome }: { outcome: string }) {
+export function OutcomeBadge({ outcome, solid }: { outcome: string; solid?: boolean }) {
   const { colors } = useTheme();
   const map: Record<string, { label: string; color: string; icon: string }> = {
     send:    { label: 'Send',    color: colors.accentGreen, icon: '' },
@@ -117,8 +130,8 @@ export function OutcomeBadge({ outcome }: { outcome: string }) {
   };
   const info = map[outcome] || map.attempt;
   return (
-    <View style={[styles.outcomeBadge, { backgroundColor: info.color + '20' }]}>
-      <Text style={[styles.outcomeText, { color: info.color }]}>{info.icon ? `${info.icon} ${info.label}` : info.label}</Text>
+    <View style={[styles.outcomeBadge, { backgroundColor: solid ? info.color : info.color + '20' }]}>
+      <Text style={[styles.outcomeText, { color: solid ? onColor(info.color) : info.color }]}>{info.icon ? `${info.icon} ${info.label}` : info.label}</Text>
     </View>
   );
 }

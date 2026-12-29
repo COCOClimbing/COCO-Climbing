@@ -98,7 +98,7 @@ export function SessionStatsBlock({ day }: { day: DaySession }) {
               <>
                 <View style={[styles.divider, { backgroundColor: colors.border }]} />
                 <View style={styles.stat}>
-                  <Text style={[styles.num, { color: colors.accent }]}>{hardest.grade}</Text>
+                  <Text style={[styles.num, { color: CLIMB_TYPES.find(t => t.id === hardest.type)?.color ?? colors.accent }]}>{hardest.grade}</Text>
                   <Text style={[styles.lbl, { color: colors.textSecondary }]}>Hardest</Text>
                 </View>
               </>

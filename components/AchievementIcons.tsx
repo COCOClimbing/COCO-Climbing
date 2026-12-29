@@ -220,14 +220,14 @@ function AwardRow({ item, colors, style }: { item: Item; colors: any; style?: an
 
 // Session detail: every award the session earned, best first. Cards in the
 // feed and lists only show the count (AchievementsStat) and the streak banner.
-export function SessionAwards({ badges, trophies, colors, style }: {
-  badges?: BadgeId[]; trophies?: Trophy[]; colors: any; style?: any;
+export function SessionAwards({ badges, trophies, colors, style, boldTitle }: {
+  badges?: BadgeId[]; trophies?: Trophy[]; colors: any; style?: any; boldTitle?: boolean;
 }) {
   const items = sessionItems(badges, trophies);
   if (items.length === 0) return null;
   return (
     <View style={[{ gap: SPACING.sm }, style]}>
-      <Text style={[medalStyles.heading, { color: colors.textMuted }]}>AWARDS</Text>
+      <Text style={[medalStyles.heading, { color: colors.textMuted }, boldTitle && { color: colors.textPrimary, fontSize: FONTS.sizes.lg, fontFamily: FONTS.family.heavy, letterSpacing: -0.5 }]}>{boldTitle ? 'Awards' : 'AWARDS'}</Text>
       {items.map(it => <AwardRow key={it.key} item={it} colors={colors} />)}
     </View>
   );
