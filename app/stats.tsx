@@ -20,7 +20,8 @@ import ChartStyleDropdown from '../components/ChartStyleDropdown';
 import { supabase } from '../utils/supabase';
 import { rowToClimb, rowToSession } from '../utils/cloudSync';
 import { EmptyState } from '../components/UI';
-import { CountUp, Reveal, useRevealHost } from '../components/stats/motion';
+import { Reveal, useRevealHost } from '../components/stats/motion';
+import { TotalsRow } from '../components/stats/TotalsRow';
 import GradeWall from '../components/stats/GradeWall';
 import { HardestHolds, HOLD_PATHS } from '../components/stats/Holds';
 import ClimbingDNA from '../components/stats/ClimbingDNA';
@@ -416,17 +417,7 @@ export default function StatsScreen() {
 
         <Reveal host={host}>{shown => (
           <StatSection first colors={colors}>
-            <View style={ss.totals}>
-              {totals.map((t, i) => (
-                <React.Fragment key={t.label}>
-                  {i > 0 && <View style={[ss.totalDivider, { backgroundColor: colors.border }]} />}
-                  <View style={ss.total}>
-                    <CountUp value={t.value} suffix={t.suffix} run={shown} style={[ss.totalNum, { color: t.color }]} />
-                    <Text style={[ss.small, { color: colors.textSecondary }]}>{t.label}</Text>
-                  </View>
-                </React.Fragment>
-              ))}
-            </View>
+            <TotalsRow totals={totals} run={shown} colors={colors} />
           </StatSection>
         )}</Reveal>
 
@@ -574,11 +565,6 @@ const ss = StyleSheet.create({
   range: { flexDirection: 'row', alignSelf: 'center', borderRadius: 999, padding: 3, marginBottom: SPACING.lg },
   rangeBtn: { paddingHorizontal: SPACING.xl, paddingVertical: 8, borderRadius: 999 },
   rangeText: { fontSize: FONTS.sizes.sm, fontFamily: FONTS.family.semibold },
-
-  totals: { flexDirection: 'row', alignItems: 'center', paddingVertical: SPACING.sm },
-  total: { flex: 1, alignItems: 'center', gap: 2 },
-  totalDivider: { width: 1, height: 40 },
-  totalNum: { fontSize: 28, letterSpacing: -1, fontFamily: FONTS.family.heavy },
 
   tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACING.sm, marginTop: SPACING.lg },
   tile: { flex: 1, borderRadius: 12, padding: SPACING.md, gap: 2 },
