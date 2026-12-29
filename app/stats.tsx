@@ -502,7 +502,7 @@ export default function StatsScreen() {
         <Reveal host={host}>{shown => (
           <StatCard colors={colors}>
             {cardHead('Your rhythm')}
-            <HeatCalendar climbsByDay={overall.climbsByDay} activeDates={activeDates} run={shown} colors={colors} />
+            <HeatCalendar climbsByDay={overall.climbsByDay} activeDates={activeDates} run={shown} width={cardW} colors={colors} />
             <View style={ss.tiles}>
               {sessionTiles.map(t => (
                 <View key={t.label} style={[ss.tile, ss.tileHalf, { backgroundColor: colors.bgElevated }]}>
@@ -524,7 +524,7 @@ export default function StatsScreen() {
           <Reveal host={host}>{() => (
             <StatCard colors={colors}>
               <View style={[ss.spot, { backgroundColor: colors.accent }]}>
-                <Svg width={cardW} height={132} style={StyleSheet.absoluteFill}>
+                <Svg width={cardW} height={132} style={ss.spotHolds}>
                   {SPOT_HOLDS.map(([x, y, scale, turn], i) => (
                     <Path key={i} d={HOLD_PATHS[i % HOLD_PATHS.length]} fill="#fff" fillOpacity={0.16} transform={`translate(${x * cardW} ${y}) rotate(${turn}) scale(${scale})`} />
                   ))}
@@ -587,6 +587,8 @@ const ss = StyleSheet.create({
   tileNum: { fontSize: FONTS.sizes.xl, fontFamily: FONTS.family.heavy, letterSpacing: -0.5 },
 
   spot: { margin: -SPACING.lg, borderRadius: 16, padding: SPACING.lg, minHeight: 132, justifyContent: 'flex-end', gap: 4, overflow: 'hidden' },
+  // Pinned to the bottom, so the cut-off holds meet the edge when a long name makes the card taller
+  spotHolds: { position: 'absolute', left: 0, bottom: 0 },
   spotTop: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   spotLabel: { color: '#fff', fontSize: FONTS.sizes.sm, fontFamily: FONTS.family.medium },
   spotName: { color: '#fff', fontSize: FONTS.sizes.xl, fontFamily: FONTS.family.heavy, letterSpacing: -0.5, maxWidth: '80%' },
