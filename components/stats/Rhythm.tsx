@@ -178,7 +178,7 @@ const styles = StyleSheet.create({
   keyCell: { width: 14, height: 14, borderRadius: 4 },
   keyText: { fontSize: FONTS.sizes.xs, fontFamily: FONTS.family.regular, marginHorizontal: 4 },
   streakTop: { flexDirection: 'row', alignItems: 'center', gap: SPACING.md, marginBottom: SPACING.lg },
-  streakNum: { fontSize: FONTS.sizes.xxl, fontFamily: FONTS.family.heavy, letterSpacing: -0.5 },
+  streakNum: { fontSize: FONTS.sizes.xxl, fontFamily: FONTS.family.bold, letterSpacing: -0.3 },
   streakSub: { fontSize: FONTS.sizes.sm, fontFamily: FONTS.family.regular },
   track: { flexDirection: 'row' },
   stop: { flex: 1, alignItems: 'center', gap: 6 },

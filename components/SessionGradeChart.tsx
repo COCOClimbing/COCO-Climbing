@@ -150,7 +150,7 @@ const styles = StyleSheet.create({
   block: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: SPACING.md, paddingBottom: SPACING.sm },
   header: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: SPACING.xs },
   title: { flex: 1, fontSize: 16, fontFamily: FONTS.family.semibold, paddingTop: 2 },
-  titleBold: { fontSize: FONTS.sizes.lg, fontFamily: FONTS.family.heavy, letterSpacing: -0.5, paddingTop: 0 },
+  titleBold: { fontSize: FONTS.sizes.lg, fontFamily: FONTS.family.bold, letterSpacing: -0.3, paddingTop: 0 },
   stat: { minWidth: 52, alignItems: 'center', marginLeft: SPACING.sm },
   num: { fontSize: 18, fontFamily: FONTS.family.bold, letterSpacing: -0.3 },
   lbl: { fontSize: 12, fontFamily: FONTS.family.regular },

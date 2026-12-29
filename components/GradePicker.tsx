@@ -115,7 +115,7 @@ export default function GradePicker({ gradeSystem, selected, onSystemChange, onC
           style={styles.picker}
           itemStyle={{
             color: colors.textPrimary,
-            fontFamily: solidColor ? FONTS.family.heavy : FONTS.family.bold,
+            fontFamily: FONTS.family.bold,
             fontSize: solidColor ? 24 : 20,
             height: 140,
           }}

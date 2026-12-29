@@ -1213,7 +1213,7 @@ const styles = StyleSheet.create({
     borderRadius: 14,
   },
   promptLabel: { fontSize: FONTS.sizes.xs, letterSpacing: 1.5, marginBottom: SPACING.md },
-  label: { fontSize: FONTS.sizes.lg, fontFamily: FONTS.family.heavy, letterSpacing: -0.5, marginBottom: SPACING.md },
+  label: { fontSize: FONTS.sizes.lg, fontFamily: FONTS.family.bold, letterSpacing: -0.3, marginBottom: SPACING.md },
   row: { flexDirection: 'row', flexWrap: 'wrap' },
   projectBtn: { marginBottom: SPACING.sm, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: SPACING.md, borderRadius: 10, borderWidth: 1, paddingVertical: SPACING.md },
   projectBtnText: { fontSize: FONTS.sizes.md, fontFamily: FONTS.family.semibold },

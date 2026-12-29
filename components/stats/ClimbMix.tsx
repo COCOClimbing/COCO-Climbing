@@ -78,7 +78,7 @@ export default function ClimbMix({ items, indoor, outdoor, run, colors, onPress 
 
 const styles = StyleSheet.create({
   top: { flexDirection: 'row', alignItems: 'center', gap: SPACING.lg },
-  total: { fontSize: 26, fontFamily: FONTS.family.heavy, letterSpacing: -1, maxWidth: 80 },
+  total: { fontSize: 26, fontFamily: FONTS.family.bold, letterSpacing: -0.3, maxWidth: 80 },
   totalLabel: { fontSize: FONTS.sizes.xs, fontFamily: FONTS.family.regular },
   legend: { flex: 1 },
   legendRow: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm, paddingVertical: 6 },

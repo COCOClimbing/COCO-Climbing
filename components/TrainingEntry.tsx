@@ -139,7 +139,7 @@ const styles = StyleSheet.create({
   },
   // With solid: no box, just a line above, for session photos outside an entry
   boxFlat: { shadowOpacity: 0, elevation: 0, borderWidth: 0, borderTopWidth: 1, borderRadius: 0, paddingHorizontal: 0 },
-  sectionLabelSolid: { fontSize: FONTS.sizes.lg, fontFamily: FONTS.family.heavy, letterSpacing: -0.5 },
+  sectionLabelSolid: { fontSize: FONTS.sizes.lg, fontFamily: FONTS.family.bold, letterSpacing: -0.3 },
   body: { fontSize: FONTS.sizes.md, fontFamily: FONTS.family.regular, lineHeight: 22 },
   media: { width: 280, height: 240, borderRadius: 8 },
   empty: { fontSize: FONTS.sizes.sm, fontFamily: FONTS.family.regular, paddingHorizontal: 2 },

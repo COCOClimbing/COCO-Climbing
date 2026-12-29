@@ -89,7 +89,7 @@ export default function ClimbingDNA({ stats, axisOrder, run, width, colors, onPr
 const styles = StyleSheet.create({
   label: { position: 'absolute', width: LABEL_W, height: LABEL_H, alignItems: 'center', justifyContent: 'center' },
   labelName: { fontSize: FONTS.sizes.xs, fontFamily: FONTS.family.medium },
-  labelNum: { fontSize: FONTS.sizes.lg, fontFamily: FONTS.family.heavy, lineHeight: 22 },
+  labelNum: { fontSize: FONTS.sizes.lg, fontFamily: FONTS.family.bold, lineHeight: 22 },
   hint: { fontSize: FONTS.sizes.xs, fontFamily: FONTS.family.regular, textAlign: 'center', marginTop: SPACING.md },
   tiles: { flexDirection: 'row', gap: SPACING.sm, marginTop: SPACING.sm },
   tile: { flex: 1, borderRadius: 12, padding: SPACING.md, gap: 2 },

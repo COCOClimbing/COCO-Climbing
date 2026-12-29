@@ -567,7 +567,7 @@ const ss = StyleSheet.create({
   scroll: { padding: SPACING.lg },
 
   cardHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: SPACING.sm, marginBottom: SPACING.md, minHeight: 26 },
-  cardTitle: { fontSize: 20, fontFamily: FONTS.family.heavy, letterSpacing: -0.4, flexShrink: 1 },
+  cardTitle: { fontSize: 20, fontFamily: FONTS.family.bold, letterSpacing: -0.3, flexShrink: 1 },
   small: { fontSize: FONTS.sizes.xs, fontFamily: FONTS.family.regular },
   empty: { fontSize: FONTS.sizes.sm, fontFamily: FONTS.family.regular, textAlign: 'center', paddingVertical: SPACING.xl },
 
@@ -578,19 +578,19 @@ const ss = StyleSheet.create({
   totals: { flexDirection: 'row', alignItems: 'center', paddingVertical: SPACING.sm },
   total: { flex: 1, alignItems: 'center', gap: 2 },
   totalDivider: { width: 1, height: 40 },
-  totalNum: { fontSize: 28, letterSpacing: -1, fontFamily: FONTS.family.heavy },
+  totalNum: { fontSize: 28, letterSpacing: -0.3, fontFamily: FONTS.family.bold },
 
   tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACING.sm, marginTop: SPACING.lg },
   tile: { flex: 1, borderRadius: 12, padding: SPACING.md, gap: 2 },
   tileHalf: { flexBasis: '45%' },
-  tileNum: { fontSize: FONTS.sizes.xl, fontFamily: FONTS.family.heavy, letterSpacing: -0.5 },
+  tileNum: { fontSize: FONTS.sizes.xl, fontFamily: FONTS.family.bold, letterSpacing: -0.3 },
 
   spot: { borderRadius: 16, padding: SPACING.lg, minHeight: 132, justifyContent: 'flex-end', gap: 4, overflow: 'hidden' },
   // Pinned to the bottom, so the cut-off holds meet the edge when a long name makes the block taller
   spotHolds: { position: 'absolute', left: 0, bottom: 0 },
   spotTop: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   spotLabel: { color: '#fff', fontSize: FONTS.sizes.sm, fontFamily: FONTS.family.medium },
-  spotName: { color: '#fff', fontSize: FONTS.sizes.xl, fontFamily: FONTS.family.heavy, letterSpacing: -0.5, maxWidth: '80%' },
+  spotName: { color: '#fff', fontSize: FONTS.sizes.xl, fontFamily: FONTS.family.bold, letterSpacing: -0.3, maxWidth: '80%' },
 
   // Grade breakdown modal
   modalContainer: { flex: 1 },

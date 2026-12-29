@@ -59,6 +59,6 @@ export function HardestHolds({ items, run, width, colors }: { items: HardestItem
 
 const styles = StyleSheet.create({
   bigGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: SPACING.md, rowGap: SPACING.md },
-  bigGrade: { color: '#fff', fontSize: 24, fontFamily: FONTS.family.heavy, letterSpacing: -0.5, maxWidth: '72%' },
+  bigGrade: { color: '#fff', fontSize: 24, fontFamily: FONTS.family.bold, letterSpacing: -0.3, maxWidth: '72%' },
   bigLabel: { fontSize: FONTS.sizes.xs, fontFamily: FONTS.family.medium, marginTop: 4 },
 });
