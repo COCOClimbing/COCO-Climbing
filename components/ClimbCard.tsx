@@ -27,7 +27,7 @@ interface Props {
   onEdit?: () => void;
   // TrainingEntry only: session photos to include in its MEDIA box
   extraMedia?: string[];
-  // Stats page look: shadowed card, grade filled with the climb type's color
+  // Stats page look: shadowed card, grade filled with the outcome's color (matches its label)
   solid?: boolean;
 }
 
@@ -57,7 +57,7 @@ export default function ClimbCard({ climb, onPress, onLongPress, onPressOut, com
       <View style={styles.topRow}>
         {!isTraining && (
           <View style={styles.gradeGroup}>
-            <GradeBadge grade={climb.grade} outcome={climb.outcome} colorOverride={solid ? typeInfo?.color : undefined} solid={solid} />
+            <GradeBadge grade={climb.grade} outcome={climb.outcome} solid={solid} />
             {climb.holdColor ? <HoldColorDot colorId={climb.holdColor} /> : null}
           </View>
         )}
