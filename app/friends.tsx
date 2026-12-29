@@ -2621,7 +2621,7 @@ export default function FriendsScreen() {
     return (
       <DetailScreen onBack={closeDetail}>
         <ScrollView ref={sessionDetailScrollRef} contentContainerStyle={[styles.detailContent, { paddingTop: detailTopInset, paddingBottom: tabBarSpace }]}>
-          <View style={[styles.detailCard, { backgroundColor: colors.bg, borderColor: colors.border }]}>
+          <View style={styles.detailTop}>
             {renderPostTop(entry, true, climbs)}
             <SessionBreakdown climbs={climbs} />
             <SessionGradeChart climbs={climbs} background={colors.bg} listOrder={viewingSession.listOrder} typeColors />
@@ -2646,7 +2646,7 @@ export default function FriendsScreen() {
           )}
           {/* Likes, like/comment/share and comments, above the climbs so they're in reach */}
           {entry.sessionId && (
-            <View style={[styles.detailCard, styles.detailSocialCard, { backgroundColor: colors.bg, borderColor: colors.border }]}>
+            <View style={styles.detailSocial}>
               {renderPostSocial(entry, `sid-${entry.sessionId}`)}
             </View>
           )}
@@ -3138,9 +3138,9 @@ const styles = StyleSheet.create({
     marginHorizontal: -SPACING.xl,
     paddingHorizontal: SPACING.xl,
   },
-  // Opened session: flat outlined boxes in the page color, so only the climbs look raised
-  detailCard: { borderRadius: 16, borderWidth: 1, padding: SPACING.lg },
-  detailSocialCard: { paddingVertical: SPACING.xs },
+  // Opened session: no boxes except the climbs, like the Sessions tab's opened session
+  detailTop: { paddingTop: SPACING.sm },
+  detailSocial: { marginBottom: SPACING.sm },
   cardHeader: {
     flexDirection: 'row',
     alignItems: 'center',
