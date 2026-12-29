@@ -3,7 +3,7 @@ import { Animated, Easing, PanResponder, StyleSheet, Text, TouchableOpacity, Vie
 import { Ionicons } from '@expo/vector-icons';
 import { addDays, format, parseISO } from 'date-fns';
 import { FONTS, SPACING } from '../../utils/theme';
-import { HeatWeek, heatWeeks, lastHeatPage } from '../../utils/statsView';
+import { HeatWeek, heatWeeks, lastHeatPage, streakTrackWeeks } from '../../utils/statsView';
 import { StreakInfo } from '../../utils/streaks';
 import { STREAK_COLOR } from '../StreakBadge';
 import { motionReduced, useGrow } from './motion';
@@ -130,7 +130,7 @@ export function StreakTrack({ streak, run, colors }: { streak: StreakInfo; run: 
   const v = useGrow(run, { duration: 700, delay: 200 });
   // Between streaks, lead with the best one rather than a zero
   const headline = streak.current || streak.longest;
-  const weeks = heatWeeks({}, new Set(), 0).map(w => w.start);
+  const weeks = streakTrackWeeks(streak.thisWeekLogged);
   return (
     <View>
       <View style={styles.streakTop}>
@@ -147,14 +147,18 @@ export function StreakTrack({ streak, run, colors }: { streak: StreakInfo; run: 
       <View style={styles.track}>
         {weeks.map((w, i) => {
           const on = streak.weeks.has(w);
+          const toEarn = i === weeks.length - 1; // outlined, waiting to turn gold
           const joined = on && i > 0 && streak.weeks.has(weeks[i - 1]);
           return (
             <View key={w} style={styles.stop}>
               {i > 0 && <View style={[styles.link, { backgroundColor: joined ? STREAK_COLOR : colors.border }]} />}
-              <View style={[styles.check, on ? { backgroundColor: STREAK_COLOR } : { backgroundColor: colors.bgElevated }]}>
+              <View style={[styles.check, toEarn ? [styles.toEarn, { borderColor: colors.textSecondary }] : { backgroundColor: on ? STREAK_COLOR : colors.bgElevated }]}>
                 {on && <Ionicons name="checkmark" size={16} color="#1A1A18" />}
+                {toEarn && <Ionicons name="flash-outline" size={14} color={colors.textSecondary} />}
               </View>
-              <Text style={[styles.stopLabel, { color: colors.textSecondary }]}>{format(parseISO(w), 'MMM d')}</Text>
+              <Text style={[styles.stopLabel, { color: colors.textSecondary }]}>
+                {toEarn ? (streak.thisWeekLogged ? 'Next week' : 'This week') : format(parseISO(w), 'MMM d')}
+              </Text>
             </View>
           );
         })}
@@ -184,5 +188,6 @@ const styles = StyleSheet.create({
   stop: { flex: 1, alignItems: 'center', gap: 6 },
   link: { position: 'absolute', height: 3, top: 13, left: '-50%', right: '50%', marginHorizontal: 14 },
   check: { width: 28, height: 28, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+  toEarn: { borderWidth: 1.5, borderStyle: 'dashed' },
   stopLabel: { fontSize: 10, fontFamily: FONTS.family.regular },
 });
