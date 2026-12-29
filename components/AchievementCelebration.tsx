@@ -73,8 +73,8 @@ export default function AchievementCelebration() {
 const styles = StyleSheet.create({
   overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.65)', alignItems: 'center', justifyContent: 'center', padding: SPACING.xl },
   card: { width: '100%', maxWidth: 340, borderRadius: 24, alignItems: 'center', paddingVertical: SPACING.xl, paddingHorizontal: SPACING.xl },
-  kicker: { fontFamily: FONTS.family.heavy, fontSize: FONTS.sizes.sm, letterSpacing: 1.5 },
-  title: { fontFamily: FONTS.family.heavy, fontSize: FONTS.sizes.xxl, textAlign: 'center' },
+  kicker: { fontFamily: FONTS.family.bold, fontSize: FONTS.sizes.sm, letterSpacing: 1.5 },
+  title: { fontFamily: FONTS.family.bold, fontSize: FONTS.sizes.xxl, textAlign: 'center' },
   body: { fontFamily: FONTS.family.regular, fontSize: FONTS.sizes.md, textAlign: 'center', marginTop: SPACING.xs },
   button: { marginTop: SPACING.xl, borderRadius: 14, paddingVertical: SPACING.md, alignSelf: 'stretch', alignItems: 'center' },
   buttonText: { color: '#FFFFFF', fontFamily: FONTS.family.bold, fontSize: FONTS.sizes.md },

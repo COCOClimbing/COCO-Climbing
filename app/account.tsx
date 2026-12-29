@@ -892,8 +892,8 @@ const statStyles = StyleSheet.create({
   },
   hardestGrade: {
     fontSize: FONTS.sizes.xl,
-    fontFamily: FONTS.family.heavy,
-    letterSpacing: -0.5,
+    fontFamily: FONTS.family.bold,
+    letterSpacing: -0.3,
   },
   hardestLabel: {
     fontSize: FONTS.sizes.sm,

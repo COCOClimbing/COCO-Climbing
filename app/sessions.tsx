@@ -1119,7 +1119,7 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
               <View style={styles.detailTitleRow}>
                 <AutoGrowTextInput
                   containerStyle={{ flex: 1 }}
-                  style={[styles.detailTitle, styles.detailTitleHeavy, styles.detailTitleInput, { color: colors.textPrimary }]}
+                  style={[styles.detailTitle, styles.detailTitleInput, { color: colors.textPrimary }]}
                   defaultValue={activeTitle}
                   onChangeText={t => { activeTitleInputValue.current = t; }}
                   onEndEditing={e => {
@@ -1146,7 +1146,7 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
                 onPress={() => { activeTitleInputValue.current = activeTitle; setActiveEditingTitle(true); }}
                 activeOpacity={0.7}
               >
-                <Text style={[styles.detailTitle, styles.detailTitleHeavy, { color: activeTitle.trim() ? colors.textPrimary : colors.textMuted, flex: 1 }]}>
+                <Text style={[styles.detailTitle, { color: activeTitle.trim() ? colors.textPrimary : colors.textMuted, flex: 1 }]}>
                   {activeTitle.trim() || 'Add a Title'}
                 </Text>
                 <Ionicons name="pencil-outline" size={16} color={colors.textMuted} style={{ marginLeft: 6, marginTop: 3 }} />
@@ -1418,7 +1418,7 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
               <View style={styles.detailTitleRow}>
                 <AutoGrowTextInput
                   containerStyle={{ flex: 1 }}
-                  style={[styles.detailTitle, styles.detailTitleHeavy, styles.detailTitleInput, { color: colors.textPrimary }]}
+                  style={[styles.detailTitle, styles.detailTitleInput, { color: colors.textPrimary }]}
                   defaultValue={sessionTitle}
                   onChangeText={t => { titleInputValue.current = t; }}
                   onEndEditing={e => handleSaveTitle(e.nativeEvent.text.trim())}
@@ -1440,7 +1440,7 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
                 onPress={() => { titleInputValue.current = sessionTitle; setEditingTitle(true); }}
                 activeOpacity={0.7}
               >
-                <Text style={[styles.detailTitle, styles.detailTitleHeavy, { color: colors.textPrimary, flex: 1 }]}>
+                <Text style={[styles.detailTitle, { color: colors.textPrimary, flex: 1 }]}>
                   {sessionTitle.trim() || sessionTimeOfDay(day)}
                 </Text>
                 <Ionicons name="pencil-outline" size={16} color={colors.textMuted} style={{ marginLeft: 6, marginTop: 3 }} />
@@ -1863,7 +1863,7 @@ const styles = StyleSheet.create({
   secondaryBtnText: { fontSize: FONTS.sizes.sm, fontFamily: FONTS.family.regular },
 
   hardestBadge: { borderRadius: 8, paddingHorizontal: SPACING.md, paddingVertical: 5 },
-  hardestText: { fontSize: FONTS.sizes.md, fontFamily: FONTS.family.heavy },
+  hardestText: { fontSize: FONTS.sizes.md, fontFamily: FONTS.family.bold },
 
   // Detail view
   detailContainer: { flex: 1 },
@@ -1876,7 +1876,7 @@ const styles = StyleSheet.create({
   detailTitleRow: { flexDirection: 'row', alignItems: 'flex-start', marginTop: SPACING.xs },
   // No custom lineHeight: iOS multiline inputs mis-measure their height with one, so a
   // long title wouldn't grow onto a second line while editing
-  detailTitle: { fontSize: FONTS.sizes.xl, fontFamily: FONTS.family.bold },
+  detailTitle: { fontSize: FONTS.sizes.xl, fontFamily: FONTS.family.bold, letterSpacing: -0.3 },
   // Same box as the read-only title so tapping to edit doesn't shift the layout
   detailTitleInput: { padding: 0, margin: 0 },
   // No custom lineHeight: iOS text inputs place extra line height differently from Text,
@@ -1951,8 +1951,7 @@ const styles = StyleSheet.create({
   // Opened sessions: no boxes except the climbs, just a line above each section
   openHeader: { padding: 0, paddingTop: SPACING.sm, marginBottom: SPACING.md },
   openSection: { borderWidth: 0, borderTopWidth: 1, borderRadius: 0, paddingHorizontal: 0, paddingBottom: SPACING.sm, marginTop: SPACING.sm },
-  solidTitle: { fontSize: FONTS.sizes.lg, fontFamily: FONTS.family.heavy, letterSpacing: -0.5 },
-  detailTitleHeavy: { fontFamily: FONTS.family.heavy, letterSpacing: -0.5 },
+  solidTitle: { fontSize: FONTS.sizes.lg, fontFamily: FONTS.family.bold, letterSpacing: -0.3 },
   solidBtn: { borderWidth: 0, borderRadius: 10, paddingVertical: SPACING.md },
   solidBtnText: { fontFamily: FONTS.family.semibold },
   metaLabel: {

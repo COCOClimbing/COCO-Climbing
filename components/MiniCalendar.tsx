@@ -191,7 +191,7 @@ function ScrollingMonths({ activeDates, dateTypeColors, selectedDate, onSelectDa
           const month = subMonths(startOfMonth(new Date()), item);
           return (
             <View style={styles.monthBlock}>
-              <Text style={[styles.listMonthName, { color: colors.textPrimary, fontFamily: FONTS.family.heavy }]}>
+              <Text style={[styles.listMonthName, { color: colors.textPrimary, fontFamily: FONTS.family.bold }]}>
                 {format(month, 'MMMM')}
                 <Text style={[styles.listYearName, { color: colors.textMuted, fontFamily: FONTS.family.regular }]}>
                   {'  '}{format(month, 'yyyy')}
@@ -366,7 +366,7 @@ function ModalCalendar({ visible, onClose, activeDates, onSelectDate, selectedDa
             <Text style={[styles.navArrow, { color: colors.textSecondary }]}>‹</Text>
           </TouchableOpacity>
           <View style={styles.headerCenter}>
-            <Text style={[styles.monthName, { color: colors.textPrimary, fontFamily: FONTS.family.heavy }]}>
+            <Text style={[styles.monthName, { color: colors.textPrimary, fontFamily: FONTS.family.bold }]}>
               {format(month, 'MMMM')}
             </Text>
             <Text style={[styles.yearName, { color: colors.textMuted, fontFamily: FONTS.family.regular }]}>
@@ -417,7 +417,7 @@ const styles = StyleSheet.create({
   navBtn: { width: 44, alignItems: 'center', padding: SPACING.sm },
   navArrow: { fontSize: 32, lineHeight: 36 },
   headerCenter: { alignItems: 'center' },
-  monthName: { fontSize: 28, letterSpacing: -0.5 },
+  monthName: { fontSize: 28, letterSpacing: -0.3 },
   yearName: { fontSize: FONTS.sizes.md, marginTop: 2 },
   row: { flexDirection: 'row', paddingHorizontal: SPACING.md, paddingVertical: SPACING.sm },
   grid: { paddingHorizontal: SPACING.md, flex: 1 },

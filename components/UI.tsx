@@ -248,7 +248,7 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
     flexShrink: 1,
   },
-  gradeText: { fontSize: FONTS.sizes.lg, fontFamily: FONTS.family.heavy, letterSpacing: -0.5 },
+  gradeText: { fontSize: FONTS.sizes.lg, fontFamily: FONTS.family.bold, letterSpacing: -0.3 },
 
   outcomeBadge: {
     borderRadius: 6,

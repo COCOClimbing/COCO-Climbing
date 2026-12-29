@@ -91,12 +91,12 @@ export default function SummitRoute({ route, run, width: W, dark, colors }: {
             <SvgText x={p.x - 24} y={p.y - 6} textAnchor="end" fontSize={13} fontFamily={FONTS.family.bold} fill={rock.text}>{route.steps[i].grade}</SvgText>
           </G>
         ))}
-        <SvgText x={peak.x - 20} y={peak.y - 16} textAnchor="end" fontSize={26} fontFamily={FONTS.family.heavy} fill={rock.text}>{route.steps[n - 1].grade}</SvgText>
+        <SvgText x={peak.x - 20} y={peak.y - 16} textAnchor="end" fontSize={26} fontFamily={FONTS.family.bold} fill={rock.text}>{route.steps[n - 1].grade}</SvgText>
         <SvgText x={peak.x - 20} y={peak.y} textAnchor="end" fontSize={11} fontFamily={FONTS.family.medium} fill={rock.sub}>Hardest send</SvgText>
         {route.frontier && (
           <>
             <Circle cx={next.x} cy={next.y} r={7} fill={rock.sky} stroke={colors.accent} strokeWidth={3} />
-            <SvgText x={next.x - 16} y={next.y - 8} textAnchor="end" fontSize={17} fontFamily={FONTS.family.heavy} fill={rock.text}>{route.frontier.grade}</SvgText>
+            <SvgText x={next.x - 16} y={next.y - 8} textAnchor="end" fontSize={17} fontFamily={FONTS.family.bold} fill={rock.text}>{route.frontier.grade}</SvgText>
             <SvgText x={next.x - 16} y={next.y + 6} textAnchor="end" fontSize={11} fontFamily={FONTS.family.medium} fill={rock.sub}>
               {route.frontier.tries > 0 ? `Next up · ${route.frontier.tries} logged` : 'Next up'}
             </SvgText>

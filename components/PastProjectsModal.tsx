@@ -108,7 +108,7 @@ export default function PastProjectsModal({ visible, onClose }: Props) {
 
         <View style={styles.stats}>
           <View style={styles.statItem}>
-            <Text style={[styles.statVal, { color: colors.accent, fontFamily: FONTS.family.heavy }]}>{item.totalSessions}</Text>
+            <Text style={[styles.statVal, { color: colors.accent, fontFamily: FONTS.family.bold }]}>{item.totalSessions}</Text>
             <Text style={[styles.statLabel, { color: colors.textMuted, fontFamily: FONTS.family.regular }]}>
               {item.totalSessions === 1 ? 'session' : 'sessions'}
             </Text>
@@ -134,7 +134,7 @@ export default function PastProjectsModal({ visible, onClose }: Props) {
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
       <SafeAreaView style={[styles.root, { backgroundColor: colors.bg }]}>
         <View style={[styles.header, { borderBottomColor: colors.border }]}>
-          <Text style={[styles.title, { color: colors.textPrimary, fontFamily: FONTS.family.heavy }]}>Past Projects</Text>
+          <Text style={[styles.title, { color: colors.textPrimary, fontFamily: FONTS.family.bold }]}>Past Projects</Text>
           <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
             <Text style={[styles.closeTxt, { color: colors.textSecondary, fontFamily: FONTS.family.regular }]}>Done</Text>
           </TouchableOpacity>

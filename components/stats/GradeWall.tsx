@@ -58,7 +58,7 @@ export default function GradeWall({ rows, run, color, colors }: { rows: WallRow[
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', height: 36 },
-  grade: { width: 52, paddingRight: 6, fontSize: FONTS.sizes.md, fontFamily: FONTS.family.heavy },
+  grade: { width: 52, paddingRight: 6, fontSize: FONTS.sizes.md, fontFamily: FONTS.family.bold },
   lane: { flex: 1, height: 22 },
   bar: { height: 22, borderRadius: 6, overflow: 'hidden', flexDirection: 'row', transformOrigin: 'left' },
   count: { fontSize: FONTS.sizes.sm, fontFamily: FONTS.family.regular, minWidth: 48, textAlign: 'right' },

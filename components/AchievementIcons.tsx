@@ -227,7 +227,7 @@ export function SessionAwards({ badges, trophies, colors, style, boldTitle }: {
   if (items.length === 0) return null;
   return (
     <View style={[{ gap: SPACING.sm }, style]}>
-      <Text style={[medalStyles.heading, { color: colors.textMuted }, boldTitle && { color: colors.textPrimary, fontSize: FONTS.sizes.lg, fontFamily: FONTS.family.heavy, letterSpacing: -0.5 }]}>{boldTitle ? 'Awards' : 'AWARDS'}</Text>
+      <Text style={[medalStyles.heading, { color: colors.textMuted }, boldTitle && { color: colors.textPrimary, fontSize: FONTS.sizes.lg, fontFamily: FONTS.family.bold, letterSpacing: -0.3 }]}>{boldTitle ? 'Awards' : 'AWARDS'}</Text>
       {items.map(it => <AwardRow key={it.key} item={it} colors={colors} />)}
     </View>
   );

@@ -1047,7 +1047,7 @@ const detailStyles = StyleSheet.create({
   hardestRow: { flexDirection: 'column', gap: SPACING.sm, marginBottom: SPACING.lg, alignSelf: 'flex-start', minWidth: 180 },
   hardestItem: { flexDirection: 'row', alignItems: 'baseline', gap: SPACING.lg },
   hardestLabel: { fontSize: FONTS.sizes.sm, fontFamily: FONTS.family.regular, width: 96 },
-  hardestGrade: { fontSize: FONTS.sizes.xl, fontFamily: FONTS.family.heavy, letterSpacing: -0.5 },
+  hardestGrade: { fontSize: FONTS.sizes.xl, fontFamily: FONTS.family.bold, letterSpacing: -0.3 },
 
   // Sessions
   emptyText: { fontSize: FONTS.sizes.sm, fontFamily: FONTS.family.regular },
@@ -2458,7 +2458,7 @@ export default function FriendsScreen() {
 
     {/* ── Activity title row ── */}
     <View style={styles.cardTitleRow}>
-      <Text style={[styles.cardTitle, { color: colors.textPrimary }, inDetail && { fontFamily: FONTS.family.heavy, letterSpacing: -0.5 }]}>
+      <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>
         {entry.title?.trim() || defaultSessionTitle(entry.sessionTime, entry.training)}
       </Text>
     </View>

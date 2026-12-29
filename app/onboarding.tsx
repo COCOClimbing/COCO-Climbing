@@ -375,7 +375,7 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: FONTS.sizes.xxl + 4,
-    fontFamily: FONTS.family.heavy,
+    fontFamily: FONTS.family.bold,
     lineHeight: 40,
     marginBottom: SPACING.sm,
   },
