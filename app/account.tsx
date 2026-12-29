@@ -770,7 +770,7 @@ function ClimbStatsSection({ stats, colors, part }: { stats: ClimbStatsData; col
     <View style={[statStyles.wrapper, { marginBottom: SPACING.md }]}>
       {/* This Month */}
       <View style={statStyles.sectionLabelRow}>
-        <Text style={[statStyles.sectionLabel, { color: colors.textPrimary }]}>LAST 30 DAYS</Text>
+        <Text style={[statStyles.sectionLabel, { color: colors.textPrimary }]}>Last 30 days</Text>
       </View>
       <View style={statStyles.monthRow}>
         {[
@@ -793,7 +793,7 @@ function ClimbStatsSection({ stats, colors, part }: { stats: ClimbStatsData; col
       {showChart && (
         <View style={statStyles.sectionLabelRow}>
           <GradeChart
-            title="TOP 3 SENDS AVG"
+            title="Top 3 sends avg"
             titleStyle={statStyles.sectionLabel}
             series={chartSeries}
             counts={styleCounts}
@@ -807,7 +807,7 @@ function ClimbStatsSection({ stats, colors, part }: { stats: ClimbStatsData; col
       <>
         {showChart && <View style={[statStyles.divider, { backgroundColor: colors.border }]} />}
         <View style={statStyles.sectionLabelRow}>
-          <Text style={[statStyles.sectionLabel, { color: colors.textPrimary }]}>HARDEST SENDS</Text>
+          <Text style={[statStyles.sectionLabel, { color: colors.textPrimary }]}>Hardest sends</Text>
         </View>
         <View style={statStyles.hardestRow}>
           {hardestByType.map(({ label, grade }) => (
@@ -823,7 +823,7 @@ function ClimbStatsSection({ stats, colors, part }: { stats: ClimbStatsData; col
       <>
         <View style={[statStyles.divider, { backgroundColor: colors.border }]} />
         <View style={statStyles.sectionLabelRow}>
-          <Text style={[statStyles.sectionLabel, { color: colors.textPrimary }]}>TOTALS</Text>
+          <Text style={[statStyles.sectionLabel, { color: colors.textPrimary }]}>Totals</Text>
         </View>
         <View style={statStyles.hardestRow}>
           {[
@@ -851,11 +851,11 @@ const statStyles = StyleSheet.create({
   sectionLabelRow: {
     marginBottom: SPACING.sm,
   },
+  // Same as the section titles on Stats
   sectionLabel: {
-    fontSize: FONTS.sizes.sm,
-    fontFamily: FONTS.family.semibold,
-    letterSpacing: 1,
-    textTransform: 'uppercase',
+    fontSize: 20,
+    fontFamily: FONTS.family.bold,
+    letterSpacing: -0.3,
   },
   monthRow: {
     flexDirection: 'row',
