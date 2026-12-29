@@ -1,6 +1,6 @@
 import { Climb, CLIMB_TYPES } from '../../utils/theme';
 import { gradeToNum, isCustomGrade, CHART_STYLES, Discipline } from '../../utils/gradeUtils';
-import { isTrainingClimb } from '../../utils/sessionHelpers';
+import { isTrainingClimb, trainingKind, TRAINING_KIND_LABEL } from '../../utils/sessionHelpers';
 import type { ShareData } from '../ShareModal';
 
 // Just the climb fields the cards read. Your own sessions pass full Climbs;
@@ -153,4 +153,14 @@ export function computeShareStats(data: ShareData): ShareStats {
 // Two-part labels break before the "+" for narrow columns: "Boulder" over "+ Ropes".
 export function stackTypeLabel(label?: string | null): string | null {
   return label ? label.replace(' + ', '\n+ ') : null;
+}
+
+// The Type stat for one of your own sessions, the same in the Sessions list and
+// once it's opened: every kind of climbing in it ("Boulder\n+ TR"), or the
+// training kind for a lift/hangboard-only session.
+export function sessionTypeLabel(climbs: ShareClimb[]): string {
+  const training = trainingKind(climbs);
+  if (training) return TRAINING_KIND_LABEL[training];
+  const first = climbs.find(c => !isTrainingClimb(c));
+  return stackTypeLabel(sessionTypeSummary(climbs)?.typeLabel) ?? CLIMB_TYPES.find(t => t.id === first?.type)?.label ?? '—';
 }

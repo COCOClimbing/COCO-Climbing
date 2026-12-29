@@ -2,8 +2,10 @@ import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { useTheme } from '../utils/ThemeContext';
 import { FONTS, SPACING, CLIMB_TYPES } from '../utils/theme';
-import { DaySession, isTrainingClimb, sessionStats, TRAINING_KIND_LABEL } from '../utils/sessionHelpers';
+import { DaySession, isTrainingClimb, sessionStats } from '../utils/sessionHelpers';
 import { sessionMinutes } from '../utils/sessionGraph';
+import { sessionTypeLabel, sessionTypeSummary } from './share/shareStats';
+import TypeStatText from './TypeStatText';
 
 // Stats shown once a session is opened: sends, flashes, total tries and send
 // rate (sends ÷ climbs). Used by the Activity feed's opened post and the
@@ -68,9 +70,11 @@ const styles = StyleSheet.create({
 export function SessionStatsBlock({ day }: { day: DaySession }) {
   const { colors } = useTheme();
   const { hardest, projecting, gradedCount, training } = sessionStats(day);
-  // Same rules as the session cards in the list.
-  const typeSource = hardest ?? day.climbs.find(c => !isTrainingClimb(c));
-  const typeLabel = training ? TRAINING_KIND_LABEL[training] : (CLIMB_TYPES.find(t => t.id === typeSource?.type)?.label ?? '—');
+  // Type and Hardest say the same as the session cards in the list: every type,
+  // and the hardest send on each side ("V4 / 5.11a").
+  const typeLabel = sessionTypeLabel(day.climbs);
+  const bySide = sessionTypeSummary(day.climbs)?.hardest ?? [];
+  const hardestSends = bySide.length ? bySide : hardest ? [hardest] : [];
   const minutes = sessionMinutes(day.startedAt, day.climbs, day.lastClimbAt);
 
   return (
@@ -81,8 +85,8 @@ export function SessionStatsBlock({ day }: { day: DaySession }) {
         ) : (
           <>
             <View style={styles.stat}>
-              {/* Shrinks to fit when Min makes it a four-column row ("Auto Belay") */}
-              <Text style={[styles.num, { color: colors.textPrimary }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{typeLabel}</Text>
+              {/* oneLine: each line shrinks to fit when Min makes it a four-column row ("Auto Belay") */}
+              <TypeStatText label={typeLabel} oneLine style={[styles.num, { color: colors.textPrimary }]} />
               <Text style={[styles.lbl, { color: colors.textSecondary }]}>Type</Text>
             </View>
             {!training && (
@@ -94,11 +98,18 @@ export function SessionStatsBlock({ day }: { day: DaySession }) {
                 </View>
               </>
             )}
-            {hardest && (
+            {hardestSends.length > 0 && (
               <>
                 <View style={[styles.divider, { backgroundColor: colors.border }]} />
                 <View style={styles.stat}>
-                  <Text style={[styles.num, { color: CLIMB_TYPES.find(t => t.id === hardest.type)?.color ?? colors.accent }]}>{hardest.grade}</Text>
+                  <Text style={[styles.num, { color: colors.textSecondary }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
+                    {hardestSends.map((h, i) => (
+                      <React.Fragment key={h.type}>
+                        {i > 0 && ' / '}
+                        <Text style={{ color: CLIMB_TYPES.find(t => t.id === h.type)?.color ?? colors.accent }}>{h.grade}</Text>
+                      </React.Fragment>
+                    ))}
+                  </Text>
                   <Text style={[styles.lbl, { color: colors.textSecondary }]}>Hardest</Text>
                 </View>
               </>
