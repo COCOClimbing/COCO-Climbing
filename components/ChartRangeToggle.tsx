@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { FONTS, SPACING } from '../utils/theme';
+import { rangeStart } from '../utils/statsView';
 
 // Time-range toggle shared by the session grade charts (profile + Stats).
 
@@ -26,6 +27,11 @@ function rangeMonths(range: ChartRange): number | null {
 export function filterByRange<T extends { date: string }>(pts: T[], range: ChartRange): T[] {
   const months = rangeMonths(range);
   if (months === null) return pts;
+  // Month is always the last 30 days, like the Stats page's 30-day switch
+  if (range === '1M') {
+    const start = rangeStart('30D')!;
+    return pts.filter(p => p.date.slice(0, 10) >= start);
+  }
   const from = new Date();
   from.setMonth(from.getMonth() - months);
   const cutoff = from.toISOString().slice(0, 10);
