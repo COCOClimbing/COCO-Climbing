@@ -1,11 +1,11 @@
-import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useState, useMemo, useCallback, useRef } from 'react';
-import { View, Text, StyleSheet, ScrollView, Dimensions, TouchableOpacity, Modal, SafeAreaView, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, useWindowDimensions, TouchableOpacity, Modal, SafeAreaView, ActivityIndicator, NativeScrollEvent, NativeSyntheticEvent } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import Svg, { Path } from 'react-native-svg';
 import StatCard from '../components/StatCard';
 import PressGrow from '../components/PressGrow';
 import BoldIcon from '../components/BoldIcon';
-import Svg, { Polyline, Circle, Line, Text as SvgText } from 'react-native-svg';
-import { FONTS, SPACING, Climb, CLIMB_TYPES, CLIMB_STYLES, getGradeDifficulty } from '../utils/theme';
+import { FONTS, SPACING, Climb, CLIMB_TYPES, CLIMB_STYLES, getGradeDifficulty, convertGrade } from '../utils/theme';
 import { isTrainingClimb } from '../utils/sessionHelpers';
 import { useTheme } from '../utils/ThemeContext';
 import { useTabBarSpace } from '../components/BottomTabBar';
@@ -13,35 +13,27 @@ import { useHeaderScroll } from '../utils/HeaderScroll';
 import { useNav } from '../utils/NavigationContext';
 import { useAuth } from '../utils/AuthContext';
 import { getAllClimbs, getAllSessions, getPreferredDisplayGrades, setStatsRefreshCallback, bulkSaveClimbs, bulkSaveSessions, getDeletedClimbIds, getDeletedSessionIds } from '../utils/storage';
-import { gradeToNum, isCustomGrade, gradeScore, scoreToGradeLabel, topScoresAverage, CHART_STYLES, ChartStyle, chartStyleOf, chartStyleCounts, chartStylesWithData, defaultChartStyle, chartStyleDiscipline } from '../utils/gradeUtils';
+import { gradeScore, topScoresAverage, CHART_STYLES, ChartStyle, chartStyleOf, chartStyleDiscipline, defaultChartStyle } from '../utils/gradeUtils';
+import { activeSessionDates, computeStreak } from '../utils/streaks';
+import { gradeWall, isSend, progressionRoute, rangeStart, lastDaysStart, StatsRange } from '../utils/statsView';
 import ChartStyleDropdown from '../components/ChartStyleDropdown';
 import { supabase } from '../utils/supabase';
 import { rowToClimb, rowToSession } from '../utils/cloudSync';
 import { EmptyState } from '../components/UI';
-import ChartRangeToggle, { ChartRange, DEFAULT_CHART_RANGE, filterByRange, rangeDateLabel } from '../components/ChartRangeToggle';
-import { parseISO, differenceInDays } from 'date-fns';
+import { CountUp, Reveal, useRevealHost } from '../components/stats/motion';
+import GradeWall from '../components/stats/GradeWall';
+import { HardestHolds, HOLD_PATHS } from '../components/stats/Holds';
+import ClimbingDNA from '../components/stats/ClimbingDNA';
+import ClimbMix from '../components/stats/ClimbMix';
+import SummitRoute from '../components/stats/SummitRoute';
+import TrendChart from '../components/stats/TrendChart';
+import { HeatCalendar, StreakTrack } from '../components/stats/Rhythm';
 
-const W = Dimensions.get('window').width;
-// Charts and grids sit inside a StatCard, which pads its content by SPACING.lg.
-const CARD_INNER_W = W - SPACING.lg * 4;
-const CHART_W = CARD_INNER_W;
-const CHART_H = 120;
-const PAD = { top: 8, bottom: 24, left: 32, right: 8 };
-
-// ── Grade helpers ────────────────────────────────────────────────────────────
-
-function gradeNum(c: Climb): number {
-  return gradeToNum(c.grade, c.gradeSystem);
-}
-const ROPE_TYPES = ['top_rope', 'sport', 'trad', 'auto_belay'];
-
-function hardestSend(climbs: Climb[], system: string): Climb | undefined {
-  const types = system === 'v-scale' || system === 'font' ? ['boulder', 'board'] : ROPE_TYPES;
-  return [...climbs]
-    .filter(c => (c.outcome === 'send' || c.outcome === 'flash') && c.gradeSystem === system && types.includes(c.type))
-    .sort((a, b) => getGradeDifficulty(b.grade, b.gradeSystem) - getGradeDifficulty(a.grade, a.gradeSystem))[0];
-}
-const numToLabel = scoreToGradeLabel;
+const hardestOf = (climbs: Climb[]): Climb | undefined =>
+  climbs.reduce<Climb | undefined>((best, c) => {
+    const score = gradeScore(c.grade, c.gradeSystem);
+    return score >= 0 && (!best || score > gradeScore(best.grade, best.gradeSystem)) ? c : best;
+  }, undefined);
 
 // ── Shared grade breakdown modal ─────────────────────────────────────────────
 
@@ -122,12 +114,12 @@ function GradeBreakdownModal({ visible, title, filteredClimbs, accentColor, onCl
 // this it opened on a spinner each time while it re-downloaded everything;
 // now it opens on the last numbers and refreshes them in place.
 // Tied to the account, so a different sign-in never sees someone else's numbers.
-type StatsData = { climbs: Climb[]; sessionDateMap: Record<string, string>; sessionLocationMap: Record<string, string>; sessionCount: number };
+type StatsData = { climbs: Climb[]; sessionDateMap: Record<string, string>; sessionLocationMap: Record<string, string>; sessionCount: number; activeDates: string[] };
 let lastStatsCache: { userId: string | null; data: StatsData } | null = null;
 
 export default function StatsScreen() {
   const tabBarSpace = useTabBarSpace();
-  const { colors } = useTheme();
+  const { colors, mode } = useTheme();
   const { screen, navigateToSession } = useNav();
   const userId = useAuth().user?.id ?? null;
   const lastStats = lastStatsCache?.userId === userId ? lastStatsCache.data : null;
@@ -137,10 +129,12 @@ export default function StatsScreen() {
   const [sessionDateMap, setSessionDateMap] = useState<Record<string, string>>(() => lastStats?.sessionDateMap ?? {});
   const [sessionLocationMap, setSessionLocationMap] = useState<Record<string, string>>(() => lastStats?.sessionLocationMap ?? {});
   const [sessionCount, setSessionCount] = useState(() => lastStats?.sessionCount ?? 0);
+  // Days with any entry, training included: what streaks count
+  const [activeDates, setActiveDates] = useState<string[]>(() => lastStats?.activeDates ?? []);
   const [selectedType, setSelectedType] = useState<string | null>(null);
   const [selectedStyle, setSelectedStyle] = useState<string | null>(null);
   const [loading, setLoading] = useState(() => !lastStats);
-  const [chartRange, setChartRange] = useState<ChartRange>(DEFAULT_CHART_RANGE);
+  const [range, setRange] = useState<StatsRange>('ALL');
   const [chosenStyle, setChosenStyle] = useState<ChartStyle | null>(null);
   // Chart labels follow the viewer's grade preference (Settings → Grades)
   const [gradePrefs, setGradePrefs] = useState({ boulder: 'v-scale', rope: 'yds' });
@@ -156,6 +150,7 @@ export default function StatsScreen() {
     setSessionCount(d.sessionCount);
     setSessionDateMap(d.sessionDateMap);
     setSessionLocationMap(d.sessionLocationMap);
+    setActiveDates(d.activeDates);
   };
   const fromLocal = async (): Promise<StatsData> => {
     const [allClimbs, allSessions] = await Promise.all([getAllClimbs(), getAllSessions()]);
@@ -165,7 +160,7 @@ export default function StatsScreen() {
       map[s.id] = s.date;
       if (s.location) locMap[s.id] = s.location;
     });
-    return { climbs: allClimbs.filter(c => !isTrainingClimb(c)), sessionCount: allSessions.length, sessionDateMap: map, sessionLocationMap: locMap };
+    return { climbs: allClimbs.filter(c => !isTrainingClimb(c)), sessionCount: allSessions.length, sessionDateMap: map, sessionLocationMap: locMap, activeDates: activeSessionDates(allSessions, allClimbs) };
   };
   const loadData = useCallback(async () => {
     if (!hasLoadedRef.current) {
@@ -177,6 +172,7 @@ export default function StatsScreen() {
     let cloudSessionCount: number | null = null;
     let cloudSessionMap: Record<string, string> | null = null;
     let cloudSessionLocationMap: Record<string, string> | null = null;
+    let cloudActiveDates: string[] | null = null;
 
     try {
       // Pull fresh data from Supabase so stats always reflect the latest cloud state
@@ -212,6 +208,7 @@ export default function StatsScreen() {
             cloudSessionMap![s.id] = s.date;
             if (s.location) cloudSessionLocationMap![s.id] = s.location;
           });
+          if (cloudClimbs) cloudActiveDates = activeSessionDates(mapped, cloudClimbs);
         }
       }
     } catch {
@@ -225,6 +222,7 @@ export default function StatsScreen() {
         sessionCount: cloudSessionCount ?? prev?.sessionCount ?? 0,
         sessionDateMap: cloudSessionMap ?? prev?.sessionDateMap ?? {},
         sessionLocationMap: cloudSessionLocationMap ?? prev?.sessionLocationMap ?? {},
+        activeDates: cloudActiveDates ?? prev?.activeDates ?? [],
       });
     } else {
       apply(await fromLocal());
@@ -242,133 +240,122 @@ export default function StatsScreen() {
     return () => setStatsRefreshCallback(null);
   }, [loadData]);
 
-  const computed = useMemo(() => {
-    if (climbs.length === 0) return null;
+  const dayOf = useCallback(
+    (c: Climb) => ((c.sessionId && sessionDateMap[c.sessionId]) || c.date).slice(0, 10),
+    [sessionDateMap],
+  );
 
-    const now = new Date();
-    const thisYear = now.getFullYear();
-    const thisMonth = now.getMonth();
-    const lastYearStart = new Date(thisYear - 1, 0, 1);
-    const lastYearEnd = new Date(thisYear, 0, 1);
-    const lastMonthStart = new Date(thisYear, thisMonth - 1, 1);
-    const lastMonthEnd = new Date(thisYear, thisMonth, 1);
+  // The All time / 30 days switch covers the first group of cards
+  const inRange = useMemo(() => {
+    const from = rangeStart(range);
+    const list = from ? climbs.filter(c => dayOf(c) >= from) : climbs;
+    const sends = list.filter(isSend);
 
-    const sends = climbs.filter(c => c.outcome === 'send' || c.outcome === 'flash');
-    const flashes = climbs.filter(c => c.outcome === 'flash');
-    const projects = [...new Set(climbs.filter(c => c.projectId).map(c => c.projectId))];
-    const sendRate = Math.round((sends.length / climbs.length) * 100);
-    const flashRate = sends.length > 0 ? Math.round((flashes.length / sends.length) * 100) : 0;
+    const styles = CLIMB_STYLES.map(st => {
+      const of = list.filter(c => c.styles.includes(st.id));
+      return { id: st.id as string, label: st.label as string, count: of.length, hardest: hardestOf(of.filter(isSend))?.grade };
+    }).filter(st => st.count > 0).sort((x, y) => y.count - x.count).slice(0, 6);
 
-    const indoorCount = climbs.filter(c => c.environment === 'indoor').length;
-    const outdoorCount = climbs.filter(c => c.environment === 'outdoor').length;
-    const indoorPct = Math.round((indoorCount / climbs.length) * 100);
-
-    const sysCounts: Record<string, number> = {};
-    sends.filter(c => !isCustomGrade(c.gradeSystem)).forEach(c => { sysCounts[c.gradeSystem] = (sysCounts[c.gradeSystem] || 0) + 1; });
-    const systems = Object.entries(sysCounts).sort((a, b) => b[1] - a[1]).map(e => e[0]);
-
-    const climbDate = (c: Climb) => new Date((c.sessionId && sessionDateMap[c.sessionId]) ? sessionDateMap[c.sessionId] : c.date.slice(0, 10));
-    const allSends = sends;
-    const yearSends = sends.filter(c => { const d = climbDate(c); return d >= lastYearStart && d < lastYearEnd; });
-    const monthSends = sends.filter(c => { const d = climbDate(c); return d >= lastMonthStart && d < lastMonthEnd; });
-
-    const styleSendMap: Record<string, Climb[]> = {};
-    const styleClimbMap: Record<string, number> = {};
-    climbs.forEach(c => {
-      c.styles.forEach(s => {
-        styleClimbMap[s] = (styleClimbMap[s] || 0) + 1;
-        if (c.outcome === 'send' || c.outcome === 'flash') {
-          if (!styleSendMap[s]) styleSendMap[s] = [];
-          styleSendMap[s].push(c);
-        }
-      });
-    });
-    const topStyles = Object.entries(styleClimbMap).sort((a, b) => b[1] - a[1]).slice(0, 6);
-
-    const typeCounts: Record<string, number> = {};
-    climbs.forEach(c => { typeCounts[c.type] = (typeCounts[c.type] || 0) + 1; });
-    const topTypes = CLIMB_TYPES.filter(t => typeCounts[t.id] && t.id !== 'hangboard').sort((a, b) => (typeCounts[b.id] || 0) - (typeCounts[a.id] || 0));
-    const maxTypeCount = Math.max(...topTypes.map(t => typeCounts[t.id] || 0));
-
-    const climbWeeks = [...new Set(climbs.map(c => {
-      const dateStr = (c.sessionId && sessionDateMap[c.sessionId]) ? sessionDateMap[c.sessionId] : c.date.slice(0, 10);
-      const d = parseISO(dateStr);
-      const day = d.getDay();
-      const mon = new Date(d);
-      mon.setDate(d.getDate() - ((day + 6) % 7));
-      const y = mon.getFullYear();
-      const m = String(mon.getMonth() + 1).padStart(2, '0');
-      const dd = String(mon.getDate()).padStart(2, '0');
-      return `${y}-${m}-${dd}`;
-    }))].sort();
-    let longestStreak = climbWeeks.length > 0 ? 1 : 0, curStreak = climbWeeks.length > 0 ? 1 : 0;
-    for (let i = 1; i < climbWeeks.length; i++) {
-      const diff = differenceInDays(parseISO(climbWeeks[i]), parseISO(climbWeeks[i - 1]));
-      if (diff === 7) { curStreak++; longestStreak = Math.max(longestStreak, curStreak); }
-      else curStreak = 1;
-    }
-
-    const locationCounts: Record<string, number> = {};
-    climbs.forEach(c => {
-      // Location lives on the session; older climbs may still carry their own
-      const loc = (c.sessionId && sessionLocationMap[c.sessionId]) || c.location;
-      if (loc) locationCounts[loc] = (locationCounts[loc] || 0) + 1;
-    });
-    const favLocation = Object.entries(locationCounts).sort((a, b) => b[1] - a[1])[0]?.[0];
-
-    const avgPerSession = sessionCount > 0 ? Math.round(climbs.length / sessionCount) : 0;
-
-    const climbsPerSession: Record<string, number> = {};
-    climbs.forEach(c => { if (c.sessionId) climbsPerSession[c.sessionId] = (climbsPerSession[c.sessionId] || 0) + 1; });
-    const biggestSession = Math.max(0, ...Object.values(climbsPerSession));
-
-    const monthClimbCounts: Record<string, number> = {};
-    climbs.forEach(c => {
-      const dateStr = (c.sessionId && sessionDateMap[c.sessionId]) ? sessionDateMap[c.sessionId] : c.date.slice(0, 10);
-      monthClimbCounts[dateStr.slice(0, 7)] = (monthClimbCounts[dateStr.slice(0, 7)] || 0) + 1;
-    });
-    const mostActiveMonthKey = Object.entries(monthClimbCounts).sort((a, b) => b[1] - a[1])[0]?.[0];
-    const mostActiveMonth = mostActiveMonthKey
-      ? new Date(mostActiveMonthKey + '-02').toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
-      : null;
-
-    // Avg of each session's 3 hardest sends, one series per climb type —
-    // matches the profile chart.
-    // One point per session; several
-    // sessions can share a date, so key by session. Every session; the range
-    // toggle picks the window below.
-    const styleCounts = chartStyleCounts(sends.map(c => ({ type: c.type, system: c.gradeSystem })));
-    const pointsFor = (style: ChartStyle) => {
-      const climbsBySession: Record<string, { date: string; climbs: Climb[] }> = {};
-      sends.filter(c => chartStyleOf(c.type, c.gradeSystem) === style).forEach(c => {
-        const key = c.sessionId || c.date.slice(0, 10);
-        const date = (c.sessionId && sessionDateMap[c.sessionId]) ? sessionDateMap[c.sessionId] : c.date.slice(0, 10);
-        if (!climbsBySession[key]) climbsBySession[key] = { date, climbs: [] };
-        climbsBySession[key].climbs.push(c);
-      });
-      return Object.entries(climbsBySession)
-        .sort(([, a], [, b]) => a.date.localeCompare(b.date))
-        .map(([key, { date, climbs: sc }]) => {
-          const scores = sc.map(c => gradeScore(c.grade, c.gradeSystem)).filter(v => v >= 0);
-          return { key, date, val: topScoresAverage(scores) };
-        })
-        .filter(p => p.val >= 0);
-    };
-    const chartSeries = Object.fromEntries(CHART_STYLES.map(st => [st.id, pointsFor(st.id)])) as Record<ChartStyle, ReturnType<typeof pointsFor>>;
-    const chartStyles = chartStylesWithData(chartSeries);
+    const types = CLIMB_TYPES
+      .map(t => ({ id: t.id as string, label: t.label as string, color: t.color as string, count: list.filter(c => c.type === t.id).length }))
+      .filter(t => t.count > 0)
+      .sort((x, y) => y.count - x.count);
 
     return {
-      sends, flashes, projects, sendRate, flashRate,
-      indoorCount, outdoorCount, indoorPct,
-      systems, allSends, yearSends, monthSends,
-      topStyles, typeCounts, topTypes, maxTypeCount,
-      longestStreak, favLocation,
-      avgPerSession, biggestSession, mostActiveMonth,
-      chartSeries, styleCounts, chartStyles,
+      list, sends, styles, types,
+      projects: new Set(list.map(c => c.projectId).filter(Boolean)).size,
+      sendRate: list.length > 0 ? Math.round((sends.length / list.length) * 100) : 0,
+      hardest: types.flatMap(t => {
+        const best = hardestOf(sends.filter(c => c.type === t.id));
+        return best ? [{ id: t.id, label: t.label, color: t.color, grade: best.grade, sessionId: best.sessionId }] : [];
+      }),
+      indoor: list.filter(c => c.environment === 'indoor').length,
+      outdoor: list.filter(c => c.environment === 'outdoor').length,
     };
-  }, [climbs, sessionDateMap, sessionLocationMap, sessionCount]);
+  }, [climbs, range, dayOf]);
 
-  const { onScroll, topInset } = useHeaderScroll(!loading && !!computed);
+  const overall = useMemo(() => {
+    const climbsByDay: Record<string, number> = {};
+    const bySession: Record<string, number> = {};
+    const byMonth: Record<string, number> = {};
+    const byLocation: Record<string, number> = {};
+    climbs.forEach(c => {
+      const day = dayOf(c);
+      climbsByDay[day] = (climbsByDay[day] || 0) + 1;
+      byMonth[day.slice(0, 7)] = (byMonth[day.slice(0, 7)] || 0) + 1;
+      if (c.sessionId) bySession[c.sessionId] = (bySession[c.sessionId] || 0) + 1;
+      // Location lives on the session; older climbs may still carry their own
+      const loc = (c.sessionId && sessionLocationMap[c.sessionId]) || c.location;
+      if (loc) byLocation[loc] = (byLocation[loc] || 0) + 1;
+    });
+    const top = (m: Record<string, number>) => Object.entries(m).sort((x, y) => y[1] - x[1])[0];
+    const month = top(byMonth)?.[0];
+    return {
+      climbsByDay,
+      streak: computeStreak(activeDates),
+      biggestSession: Math.max(0, ...Object.values(bySession)),
+      avgPerSession: sessionCount > 0 ? Math.round(climbs.length / sessionCount) : 0,
+      bestMonth: month ? new Date(`${month}-02T12:00:00`).toLocaleDateString('en-US', { month: 'short', year: 'numeric' }) : null,
+      favSpot: top(byLocation),
+      // Types with at least one climb on a rankable grade, for the dropdowns
+      gradedTypes: CHART_STYLES.filter(st => climbs.some(c => chartStyleOf(c.type, c.gradeSystem) === st.id && gradeScore(c.grade, c.gradeSystem) >= 0)).map(st => st.id),
+    };
+  }, [climbs, dayOf, sessionLocationMap, sessionCount, activeDates]);
+
+  // One climb type drives both the grade wall and the progression card
+  const gradedType: ChartStyle | null = useMemo(() => {
+    const { gradedTypes } = overall;
+    if (chosenStyle && gradedTypes.includes(chosenStyle)) return chosenStyle;
+    if (gradedTypes.length === 0) return null;
+    const count = (list: Climb[]) => Object.fromEntries(gradedTypes.map(t => [t, list.filter(c => c.type === t).length]));
+    const sends = climbs.filter(isSend);
+    return defaultChartStyle(count(sends.length > 0 ? sends : climbs), gradedTypes);
+  }, [overall, chosenStyle, climbs]);
+  const system = gradedType ? gradePrefs[chartStyleDiscipline(gradedType)] : 'v-scale';
+
+  const wall = useMemo(
+    () => gradeWall(inRange.list.filter(c => chartStyleOf(c.type, c.gradeSystem) === gradedType), system),
+    [inRange, gradedType, system],
+  );
+
+  const progress = useMemo(() => {
+    const mine = climbs.filter(c => chartStyleOf(c.type, c.gradeSystem) === gradedType);
+    const sends = mine.filter(isSend);
+    const monthStart = lastDaysStart(30);
+    const yearStart = lastDaysStart(365);
+    const best = (counts: (day: string) => boolean) => {
+      const h = hardestOf(sends.filter(c => counts(dayOf(c))));
+      return h ? convertGrade(h.grade, h.gradeSystem, system) : null;
+    };
+    // One chart point per session (several can share a date): the average of
+    // its 3 hardest sends, matching the profile chart
+    const bySession: Record<string, { date: string; scores: number[] }> = {};
+    sends.forEach(c => {
+      const score = gradeScore(c.grade, c.gradeSystem);
+      if (score < 0) return;
+      const key = c.sessionId || dayOf(c);
+      (bySession[key] ??= { date: dayOf(c), scores: [] }).scores.push(score);
+    });
+    return {
+      route: progressionRoute(gradeWall(mine, system), system),
+      bests: [
+        { label: 'All time', grade: best(() => true) },
+        // Rolling: the last 365 and 30 days, not the previous calendar year and month
+        { label: 'Last year', grade: best(day => day >= yearStart) },
+        { label: 'Last month', grade: best(day => day >= monthStart) },
+      ],
+      points: Object.entries(bySession)
+        .map(([key, p]) => ({ key, date: p.date, val: topScoresAverage(p.scores) }))
+        .sort((x, y) => x.date.localeCompare(y.date)),
+    };
+  }, [climbs, gradedType, system, dayOf]);
+
+  const { onScroll: headerScroll, topInset } = useHeaderScroll(!loading && climbs.length > 0);
+  const { host, track } = useRevealHost();
+  const onScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => { headerScroll(e); track(e); }, [headerScroll, track]);
+  const { width } = useWindowDimensions();
+  const cardW = width - SPACING.lg * 2;
+  const innerW = cardW - SPACING.lg * 2;
 
   if (loading) {
     return (
@@ -378,7 +365,7 @@ export default function StatsScreen() {
     );
   }
 
-  if (!computed) {
+  if (climbs.length === 0) {
     return (
       <View style={[ss.container, { backgroundColor: colors.bg }]}>
         <EmptyState icon="" title="No data yet" subtitle="Log some climbs to see your stats" />
@@ -386,365 +373,186 @@ export default function StatsScreen() {
     );
   }
 
-  const {
-    sends, flashes, projects, sendRate, flashRate,
-    indoorCount, outdoorCount, indoorPct,
-    systems, allSends, yearSends, monthSends,
-    topStyles, typeCounts, topTypes, maxTypeCount,
-    longestStreak, favLocation,
-    avgPerSession, biggestSession, mostActiveMonth,
-    chartSeries, styleCounts, chartStyles,
-  } = computed;
-
-  const showChart = chartStyles.length > 0;
-  const chartStyle = chosenStyle && chartStyles.includes(chosenStyle)
-    ? chosenStyle
-    : defaultChartStyle(styleCounts, chartStyles);
-  const allChartPoints = (showChart && chartSeries[chartStyle]) || [];
-  const chartDiscipline = showChart ? chartStyleDiscipline(chartStyle) : 'boulder';
-
-  const chartPoints = filterByRange(allChartPoints, chartRange);
-  const chartVals = chartPoints.map(p => p.val);
-  // A flat line (every session the same grade) gets about a grade of headroom
-  // each way, so the axis reads e.g. 5.11a / 5.11b / 5.11c, not 5.11b three times.
-  const FLAT_PAD = 10; // about one grade on the score scale (V grades are 10 apart)
-  const flat = Math.max(...chartVals) === Math.min(...chartVals);
-  const minVal = Math.min(...chartVals) - (flat ? FLAT_PAD : 0);
-  const maxVal = Math.max(...chartVals) + (flat ? FLAT_PAD : 0);
-  const valRange = maxVal - minVal || 1;
-
-  const innerW = CHART_W - PAD.left - PAD.right;
-  const innerH = CHART_H - PAD.top - PAD.bottom;
-  function cx(i: number) { return PAD.left + (chartPoints.length === 1 ? innerW / 2 : (i / (chartPoints.length - 1)) * innerW); }
-  function cy(v: number) { return PAD.top + innerH - ((v - minVal) / valRange) * innerH; }
-
-  // ── Render helpers ────────────────────────────────────────────────────────
-
-  function ImprovementRow({ label, sys }: { label: string; sys: string }) {
-    const all = hardestSend(allSends, sys);
-    const year = hardestSend(yearSends, sys);
-    const month = hardestSend(monthSends, sys);
-    if (!all) return null;
-
-    function Cell({ climb, dim }: { climb?: Climb; dim?: boolean }) {
-      if (!climb) return <Text style={[ss.impCell, { color: colors.textMuted }]}>—</Text>;
-      const isHighlight = climb.grade === all?.grade;
-      return (
-        <Text style={[ss.impCell, {
-          color: dim ? colors.textSecondary : isHighlight ? colors.accentGreen : colors.textPrimary,
-          fontFamily: isHighlight ? FONTS.family.bold : FONTS.family.regular,
-        }]}>
-          {climb.grade}
-        </Text>
-      );
-    }
-
-    return (
-      <View style={ss.impRow}>
-        <Text style={[ss.impLabel, { color: colors.textMuted }]}>{label}</Text>
-        <Cell climb={all} />
-        <Cell climb={year} dim />
-        <Cell climb={month} dim />
-      </View>
-    );
-  }
+  const typePicker = gradedType && (
+    <ChartStyleDropdown value={gradedType} options={overall.gradedTypes} onChange={setChosenStyle} colors={colors} />
+  );
+  const cardHead = (title: string, right?: React.ReactNode) => (
+    <View style={ss.cardHead}>
+      <Text style={[ss.cardTitle, { color: colors.textPrimary }]}>{title}</Text>
+      {right}
+    </View>
+  );
+  const totals = [
+    { label: 'climbs', value: inRange.list.length, color: colors.textPrimary },
+    { label: 'sends', value: inRange.sends.length, color: colors.accentGreen },
+    { label: 'projects', value: inRange.projects, color: colors.accent },
+    { label: 'send rate', value: inRange.sendRate, suffix: '%', color: colors.accentGold },
+  ];
+  const sessionTiles = [
+    { label: 'sessions', value: String(sessionCount) },
+    { label: 'climbs a session', value: String(overall.avgPerSession) },
+    { label: 'biggest session', value: String(overall.biggestSession) },
+    ...(overall.bestMonth ? [{ label: 'best month', value: overall.bestMonth }] : []),
+  ];
 
   return (
     <View style={[ss.container, { backgroundColor: colors.bg }]}>
       <ScrollView
-        contentContainerStyle={[ss.scroll, { paddingTop: SPACING.lg + topInset, paddingBottom: tabBarSpace }]}
+        contentContainerStyle={[ss.scroll, { paddingTop: SPACING.lg + topInset, paddingBottom: tabBarSpace + SPACING.xl }]}
         showsVerticalScrollIndicator={false}
         scrollEventThrottle={16}
         onScroll={onScroll}
       >
-
-        {/* ── Overview ── */}
-        <StatCard colors={colors}>
-        <View style={ss.overviewRow}>
-          <View style={ss.overviewItem}>
-            <Text style={[ss.bigNum, { color: colors.textPrimary, fontFamily: FONTS.family.heavy }]}>{climbs.length}</Text>
-            <Text style={[ss.bigLabel, { color: colors.textMuted }]}>climbs</Text>
-          </View>
-          <View style={[ss.overviewDivider, { backgroundColor: colors.border }]} />
-          <View style={ss.overviewItem}>
-            <Text style={[ss.bigNum, { color: colors.accentGreen, fontFamily: FONTS.family.heavy }]}>{sends.length}</Text>
-            <Text style={[ss.bigLabel, { color: colors.textMuted }]}>sends</Text>
-          </View>
-          <View style={[ss.overviewDivider, { backgroundColor: colors.border }]} />
-          <View style={ss.overviewItem}>
-            <Text style={[ss.bigNum, { color: colors.accent, fontFamily: FONTS.family.heavy }]}>{projects.length}</Text>
-            <Text style={[ss.bigLabel, { color: colors.textMuted }]}>projects</Text>
-          </View>
-          <View style={[ss.overviewDivider, { backgroundColor: colors.border }]} />
-          <View style={ss.overviewItem}>
-            <Text style={[ss.bigNum, { color: colors.accentGold, fontFamily: FONTS.family.heavy }]}>{sendRate}%</Text>
-            <Text style={[ss.bigLabel, { color: colors.textMuted }]}>send rate</Text>
-          </View>
-        </View>
-        </StatCard>
-
-        {/* ── Hardest Sends ── */}
-        <StatCard title="Hardest Sends" colors={colors}>
-        {(() => {
-          const TYPES = [
-            { id: 'boulder',    label: 'Boulder'    },
-            { id: 'top_rope',   label: 'Top Rope'   },
-            { id: 'sport',      label: 'Sport'      },
-            { id: 'trad',       label: 'Trad'       },
-            { id: 'auto_belay', label: 'Auto Belay' },
-            { id: 'board',      label: 'Board'      },
-          ].map(t => ({ ...t, count: typeCounts[t.id] || 0 }))
-           .sort((a, b) => b.count - a.count);
-
-          const gridW = CARD_INNER_W;
-          const BIG_SIZE = (gridW - SPACING.sm) / 2;
-          // Second row fits the rest of the types (4 since Board was added)
-          const smallCount = TYPES.length - 2;
-          const SMALL_SIZE = (gridW - SPACING.sm * (smallCount - 1)) / smallCount;
-
-          function Square({ id, label, size }: { id: string; label: string; size: number }) {
-            const best = [...sends].filter(c => c.type === id).sort((a, b) => getGradeDifficulty(b.grade, b.gradeSystem) - getGradeDifficulty(a.grade, a.gradeSystem))[0];
-            const hasData = !!best;
-            const fontSize = size > 130 ? 28 : size > 90 ? FONTS.sizes.xl : FONTS.sizes.md;
-            return (
-              <TouchableOpacity
-                onPress={() => { if (best?.sessionId) navigateToSession(best.sessionId); }}
-                activeOpacity={hasData ? 0.7 : 1}
-                style={[ss.hardestSquare, {
-                  width: size, height: size,
-                  borderColor: hasData ? colors.accent + '66' : colors.border,
-                  backgroundColor: hasData ? colors.accent + '0D' : colors.bgCard,
-                }]}
-              >
-                <Text style={[ss.hardestGrade, { fontSize, color: hasData ? colors.accent : colors.textMuted, fontFamily: hasData ? FONTS.family.heavy : FONTS.family.regular }]}>
-                  {hasData ? best.grade : 'NA'}
-                </Text>
-                <Text style={[ss.hardestSys, { color: colors.textMuted, fontSize: size > 100 ? FONTS.sizes.xs : 9 }]}>{label}</Text>
-              </TouchableOpacity>
-            );
-          }
-
-          return (
-            <View style={{ gap: SPACING.sm }}>
-              <View style={{ flexDirection: 'row', gap: SPACING.sm }}>
-                <Square id={TYPES[0].id} label={TYPES[0].label} size={BIG_SIZE} />
-                <Square id={TYPES[1].id} label={TYPES[1].label} size={BIG_SIZE} />
-              </View>
-              <View style={{ flexDirection: 'row', gap: SPACING.sm }}>
-                {TYPES.slice(2).map(t => <Square key={t.id} id={t.id} label={t.label} size={SMALL_SIZE} />)}
-              </View>
-            </View>
-          );
-        })()}
-        </StatCard>
-
-        {/* ── Environment ── */}
-        <StatCard title="Environment" colors={colors}>
-        <View style={ss.cardRows}>
-        <View style={ss.envRow}>
-          <Text style={[ss.envLabel, { color: colors.textSecondary }]}>Indoor</Text>
-          <View style={[ss.envTrack, { backgroundColor: colors.bgElevated }]}>
-            <View style={[ss.envFill, { width: `${indoorPct}%`, backgroundColor: colors.accent }]} />
-          </View>
-          <Text style={[ss.envPct, { color: colors.textMuted }]}>{indoorCount}</Text>
-        </View>
-        <View style={ss.envRow}>
-          <Text style={[ss.envLabel, { color: colors.textSecondary }]}>Outdoor</Text>
-          <View style={[ss.envTrack, { backgroundColor: colors.bgElevated }]}>
-            <View style={[ss.envFill, { width: `${100 - indoorPct}%`, backgroundColor: colors.accentGreen }]} />
-          </View>
-          <Text style={[ss.envPct, { color: colors.textMuted }]}>{outdoorCount}</Text>
-        </View>
-        </View>
-        </StatCard>
-
-        {/* ── Improvement ── */}
-        <StatCard title="Progression" colors={colors}>
-        <View style={ss.impHeader}>
-          <Text style={[ss.impLabel, { color: colors.textMuted }]} />
-          <Text style={[ss.impColHead, { color: colors.textMuted }]}>All time</Text>
-          <Text style={[ss.impColHead, { color: colors.textMuted }]}>Last year</Text>
-          <Text style={[ss.impColHead, { color: colors.textMuted }]}>Last month</Text>
-        </View>
-        {systems.map(sys => {
-          const label = sys === 'v-scale' ? 'Boulder' : sys === 'yds' ? 'Sport' : sys === 'french' ? 'French' : sys;
-          return <ImprovementRow key={sys} label={label} sys={sys} />;
-        })}
-
-        {/* Progress chart */}
-        {showChart && (
-          <View style={{ marginTop: 10 }}>
-            <View style={ss.chartTitleRow}>
-              <Text style={[ss.chartCaption, { color: colors.textPrimary, marginBottom: 0, flexShrink: 1 }]}>
-                Top 3 Sends Avg
-              </Text>
-              <ChartStyleDropdown value={chartStyle} options={chartStyles} onChange={setChosenStyle} colors={colors} />
-            </View>
-            <ChartRangeToggle value={chartRange} onChange={setChartRange} colors={colors} />
-            {chartPoints.length < 2 ? (
-              <View style={{ height: CHART_H, alignItems: 'center', justifyContent: 'center' }}>
-                <Text style={{ color: colors.textMuted, fontSize: FONTS.sizes.sm, fontFamily: FONTS.family.regular }}>
-                  Not enough sessions in this range
-                </Text>
-              </View>
-            ) : (
-            <Svg width={CHART_W} height={CHART_H}>
-              {[0, 0.5, 1].map(t => {
-                const val = minVal + t * valRange;
-                const y = PAD.top + innerH - t * innerH;
-                return (
-                  <React.Fragment key={t}>
-                    <Line x1={PAD.left} y1={y} x2={PAD.left + innerW} y2={y} stroke={colors.border} strokeWidth={1} strokeDasharray="3,4" />
-                    <SvgText x={PAD.left - 4} y={y + 4} fontSize={8} fill={colors.textMuted} textAnchor="end" fontFamily={FONTS.family.regular}>
-                      {numToLabel(val, gradePrefs[chartDiscipline])}
-                    </SvgText>
-                  </React.Fragment>
-                );
-              })}
-              <Polyline
-                points={chartPoints.map((p, i) => `${cx(i)},${cy(p.val)}`).join(' ')}
-                fill="none" stroke={colors.accent} strokeWidth={2}
-                strokeLinejoin="round" strokeLinecap="round"
-              />
-              {chartPoints.map((p, i) => (
-                <React.Fragment key={p.key}>
-                  <Circle cx={cx(i)} cy={cy(p.val)} r={3} fill={colors.accent} />
-                  {(i === 0 || i === chartPoints.length - 1) && (
-                    // Right-align the last date so it doesn't run off the chart's narrow right edge
-                    <SvgText x={cx(i)} y={CHART_H - 2} fontSize={8} fill={colors.textMuted} textAnchor={i === chartPoints.length - 1 ? 'end' : 'middle'} fontFamily={FONTS.family.regular}>
-                      {rangeDateLabel(p.date, chartRange)}
-                    </SvgText>
-                  )}
-                </React.Fragment>
-              ))}
-            </Svg>
-            )}
-          </View>
-        )}
-        </StatCard>
-
-        {/* ── Climb Types ── */}
-        <StatCard title="Climb Type" colors={colors}>
-        <View style={ss.cardRows}>
-        {topTypes.map(t => {
-          const count = typeCounts[t.id] || 0;
-          const pct = count / maxTypeCount;
-          return (
-            <TouchableOpacity key={t.id} style={ss.typeRow} onPress={() => setSelectedType(t.id)} activeOpacity={0.7}>
-              <Text style={[ss.typeName, { color: colors.textSecondary }]}>{t.label}</Text>
-              <View style={[ss.typeTrack, { backgroundColor: colors.bgElevated }]}>
-                <View style={[ss.typeFill, { width: `${Math.round(pct * 100)}%`, backgroundColor: colors.accent + '88' }]} />
-              </View>
-              <Text style={[ss.typeCount, { color: colors.textMuted }]}>{count}</Text>
-              <Text style={[ss.typeChevron, { color: colors.textMuted }]}>›</Text>
+        <View style={[ss.range, { backgroundColor: colors.bgElevated }]}>
+          {([['ALL', 'All time'], ['30D', '30 days']] as const).map(([id, label]) => (
+            <TouchableOpacity
+              key={id} onPress={() => setRange(id)} activeOpacity={0.8}
+              style={[ss.rangeBtn, range === id && { backgroundColor: colors.accent }]}
+              accessibilityRole="button" accessibilityState={{ selected: range === id }}
+            >
+              <Text style={[ss.rangeText, { color: range === id ? '#fff' : colors.textSecondary }]}>{label}</Text>
             </TouchableOpacity>
-          );
-        })}
+          ))}
         </View>
-        </StatCard>
 
-        {/* ── Climb Style ── */}
-        {topStyles.length > 0 && (
-          <StatCard title="Climb Style" colors={colors}>
-            <View style={ss.cardRows}>
-            {topStyles.map(([style, count]) => {
-              const allStyleClimbs = climbs.filter(c => c.styles.includes(style));
-              const hardest = allStyleClimbs.filter(c => !isCustomGrade(c.gradeSystem)).sort((a, b) => gradeNum(b) - gradeNum(a))[0];
-              const maxStyleCount = topStyles[0][1];
-              const pct = Math.round((count / maxStyleCount) * 100);
-              const styleLabel = CLIMB_STYLES.find(s => s.id === style)?.label ?? style;
-              return (
-                <TouchableOpacity key={style} style={ss.styleRow} onPress={() => setSelectedStyle(style)} activeOpacity={0.7}>
-                  <Text style={[ss.styleName, { color: colors.textSecondary }]}>{styleLabel}</Text>
-                  <View style={[ss.styleTrack, { backgroundColor: colors.bgElevated }]}>
-                    <View style={[ss.styleFill, { width: `${pct}%`, backgroundColor: colors.accentBlue + 'AA' }]} />
-                  </View>
-                  <Text style={[ss.styleCount, { color: colors.textMuted }]}>{count}</Text>
-                  {hardest && (
-                    <Text style={[ss.styleHardest, { color: colors.accent, fontFamily: FONTS.family.semibold }]}>{hardest.grade}</Text>
-                  )}
-                  <Text style={[ss.typeChevron, { color: colors.textMuted }]}>›</Text>
-                </TouchableOpacity>
-              );
-            })}
-            </View>
-          </StatCard>
-        )}
-
-        {/* ── Insights ── */}
-        {/* Sessions row */}
-        <StatCard title="Sessions" colors={colors}>
-        {(() => {
-          const items = [
-            { label: 'Sessions', value: String(sessionCount), unit: '' },
-            { label: 'Avg / session', value: String(avgPerSession), unit: 'climbs' },
-            { label: 'Biggest session', value: String(biggestSession), unit: 'climbs' },
-          ];
-          return (
-            <View style={ss.insightRow}>
-              {items.map((item, i) => (
-                <React.Fragment key={item.label}>
-                  {i > 0 && <View style={[ss.insightDivider, { backgroundColor: colors.border }]} />}
-                  <View style={ss.insightItem}>
-                    <View style={ss.insightValRow}>
-                      <Text style={[ss.insightVal, { color: colors.textPrimary, fontFamily: FONTS.family.bold }]}>{item.value}</Text>
-                      {item.unit ? <Text style={[ss.insightUnit, { color: colors.textMuted }]}>{item.unit}</Text> : null}
-                    </View>
-                    <Text style={[ss.insightLabel, { color: colors.textMuted }]}>{item.label}</Text>
+        <Reveal host={host}>{shown => (
+          <StatCard colors={colors}>
+            <View style={ss.totals}>
+              {totals.map((t, i) => (
+                <React.Fragment key={t.label}>
+                  {i > 0 && <View style={[ss.totalDivider, { backgroundColor: colors.border }]} />}
+                  <View style={ss.total}>
+                    <CountUp value={t.value} suffix={t.suffix} run={shown} style={[ss.totalNum, { color: t.color }]} />
+                    <Text style={[ss.small, { color: colors.textSecondary }]}>{t.label}</Text>
                   </View>
                 </React.Fragment>
               ))}
             </View>
-          );
-        })()}
-        </StatCard>
-
-        {/* Training sub-section */}
-        <StatCard title="Training" colors={colors}>
-        {(() => {
-          const items = [
-            { label: 'Longest streak', value: String(longestStreak), unit: longestStreak === 1 ? 'week' : 'weeks' },
-            ...(mostActiveMonth ? [{ label: 'Best month', value: mostActiveMonth, unit: '' }] : []),
-          ];
-          return (
-            <View style={ss.insightRow}>
-              {items.map((item, i) => (
-                <React.Fragment key={item.label}>
-                  {i > 0 && <View style={[ss.insightDivider, { backgroundColor: colors.border }]} />}
-                  <View style={ss.insightItem}>
-                    <View style={ss.insightValRow}>
-                      <Text style={[ss.insightVal, { color: colors.textPrimary, fontFamily: FONTS.family.bold }]}>{item.value}</Text>
-                      {item.unit ? <Text style={[ss.insightUnit, { color: colors.textMuted }]}>{item.unit}</Text> : null}
-                    </View>
-                    <Text style={[ss.insightLabel, { color: colors.textMuted }]}>{item.label}</Text>
-                  </View>
-                </React.Fragment>
-              ))}
-            </View>
-          );
-        })()}
-        </StatCard>
-        {favLocation && (
-          <StatCard title="Favourite Spot" colors={colors}>
-            <Text style={[ss.insightVal, { color: colors.textPrimary, fontFamily: FONTS.family.bold }]}>{favLocation}</Text>
           </StatCard>
+        )}</Reveal>
+
+        {gradedType && (
+          <Reveal host={host}>{shown => (
+            <StatCard colors={colors}>
+              {cardHead('Your grade wall', typePicker)}
+              {wall.length > 0
+                ? <GradeWall key={`${range}-${gradedType}`} rows={wall} run={shown} color={CLIMB_TYPES.find(t => t.id === gradedType)?.color ?? colors.accent} colors={colors} />
+                : <Text style={[ss.empty, { color: colors.textSecondary }]}>Nothing logged in the last 30 days</Text>}
+            </StatCard>
+          )}</Reveal>
         )}
 
-        <View style={{ height: SPACING.xxl * 2 }} />
+        {inRange.hardest.length > 0 && (
+          <Reveal host={host}>{shown => (
+            <StatCard colors={colors}>
+              {cardHead('Hardest sends')}
+              <HardestHolds
+                items={inRange.hardest.map(h => ({ ...h, onPress: h.sessionId ? () => navigateToSession(h.sessionId) : undefined }))}
+                run={shown} width={innerW} colors={colors}
+              />
+            </StatCard>
+          )}</Reveal>
+        )}
+
+        {inRange.styles.length > 0 && (
+          <Reveal host={host}>{shown => (
+            <StatCard colors={colors}>
+              {cardHead('Climbing DNA')}
+              <ClimbingDNA stats={inRange.styles} axisOrder={CLIMB_STYLES.map(s => s.id)} run={shown} width={innerW} colors={colors} onPress={setSelectedStyle} />
+            </StatCard>
+          )}</Reveal>
+        )}
+
+        {inRange.types.length > 0 && (
+          <Reveal host={host}>{shown => (
+            <StatCard colors={colors}>
+              {cardHead('Your climbing mix')}
+              <ClimbMix items={inRange.types} indoor={inRange.indoor} outdoor={inRange.outdoor} run={shown} colors={colors} onPress={setSelectedType} />
+            </StatCard>
+          )}</Reveal>
+        )}
+
+        {/* From here down the cards ignore the All time / 30 days switch */}
+        {gradedType && (
+          <Reveal host={host}>{shown => (
+            <StatCard colors={colors}>
+              {cardHead('Progression', typePicker)}
+              {progress.route.steps.length > 0 ? (
+                <>
+                  <View style={{ marginHorizontal: -SPACING.lg }}>
+                    <SummitRoute key={gradedType} route={progress.route} run={shown} width={cardW} dark={mode === 'dark'} colors={colors} />
+                  </View>
+                  <View style={ss.tiles}>
+                    {progress.bests.map(b => (
+                      <View key={b.label} style={[ss.tile, { backgroundColor: colors.bgElevated }]}>
+                        <Text style={[ss.tileNum, { color: b.grade ? colors.textPrimary : colors.textSecondary }]}>{b.grade ?? '—'}</Text>
+                        <Text style={[ss.small, { color: colors.textSecondary }]}>{b.label}</Text>
+                      </View>
+                    ))}
+                  </View>
+                  <TrendChart points={progress.points} system={system} width={innerW} colors={colors} />
+                </>
+              ) : (
+                <Text style={[ss.empty, { color: colors.textSecondary }]}>Your first send starts the route</Text>
+              )}
+            </StatCard>
+          )}</Reveal>
+        )}
+
+        <Reveal host={host}>{shown => (
+          <StatCard colors={colors}>
+            {cardHead('Your rhythm')}
+            <HeatCalendar climbsByDay={overall.climbsByDay} activeDates={activeDates} run={shown} colors={colors} />
+            <View style={ss.tiles}>
+              {sessionTiles.map(t => (
+                <View key={t.label} style={[ss.tile, ss.tileHalf, { backgroundColor: colors.bgElevated }]}>
+                  <Text style={[ss.tileNum, { color: colors.textPrimary }]} numberOfLines={1} adjustsFontSizeToFit>{t.value}</Text>
+                  <Text style={[ss.small, { color: colors.textSecondary }]}>{t.label}</Text>
+                </View>
+              ))}
+            </View>
+          </StatCard>
+        )}</Reveal>
+
+        <Reveal host={host}>{shown => (
+          <StatCard colors={colors}>
+            <StreakTrack streak={overall.streak} run={shown} colors={colors} />
+          </StatCard>
+        )}</Reveal>
+
+        {overall.favSpot && (
+          <Reveal host={host}>{() => (
+            <StatCard colors={colors}>
+              <View style={[ss.spot, { backgroundColor: colors.accent }]}>
+                <Svg width={cardW} height={132} style={StyleSheet.absoluteFill}>
+                  {SPOT_HOLDS.map(([x, y, scale, turn], i) => (
+                    <Path key={i} d={HOLD_PATHS[i % HOLD_PATHS.length]} fill="#fff" fillOpacity={0.16} transform={`translate(${x * cardW} ${y}) rotate(${turn}) scale(${scale})`} />
+                  ))}
+                </Svg>
+                <View style={ss.spotTop}>
+                  <Ionicons name="location" size={14} color="#fff" />
+                  <Text style={ss.spotLabel}>Favorite spot</Text>
+                </View>
+                <Text style={ss.spotName} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.7}>{overall.favSpot![0]}</Text>
+                <Text style={ss.spotLabel}>{overall.favSpot![1]} {overall.favSpot![1] === 1 ? 'climb' : 'climbs'} here</Text>
+              </View>
+            </StatCard>
+          )}</Reveal>
+        )}
       </ScrollView>
 
       {/* ── Grade breakdown modals ── */}
       <GradeBreakdownModal
         visible={selectedType !== null}
         title={CLIMB_TYPES.find(t => t.id === selectedType)?.label ?? selectedType ?? ''}
-        filteredClimbs={selectedType ? climbs.filter(c => c.type === selectedType) : []}
+        filteredClimbs={selectedType ? inRange.list.filter(c => c.type === selectedType) : []}
         accentColor={CLIMB_TYPES.find(t => t.id === selectedType)?.color ?? colors.accent}
         onClose={() => setSelectedType(null)}
       />
       <GradeBreakdownModal
         visible={selectedStyle !== null}
         title={CLIMB_STYLES.find(s => s.id === selectedStyle)?.label ?? selectedStyle ?? ''}
-        filteredClimbs={selectedStyle ? climbs.filter(c => c.styles.includes(selectedStyle as any)) : []}
+        filteredClimbs={selectedStyle ? inRange.list.filter(c => c.styles.includes(selectedStyle as any)) : []}
         accentColor={colors.accentBlue}
         onClose={() => setSelectedStyle(null)}
       />
@@ -752,68 +560,36 @@ export default function StatsScreen() {
   );
 }
 
+// Faint holds behind the favourite spot: x (share of width), y, scale, turn
+const SPOT_HOLDS = [[0.62, 4, 1.5, 10], [0.86, 18, 1.1, -20], [0.74, 72, 1.9, 24], [0.5, 86, 1, -8], [0.95, 84, 1.3, 40]] as const;
+
 const ss = StyleSheet.create({
   container: { flex: 1 },
   scroll: { padding: SPACING.lg },
 
-  // Rows end with marginBottom: md; cancel the last one so cards don't sag at the bottom.
-  cardRows: { marginBottom: -SPACING.md },
-  sectionLabel: {
-    fontSize: FONTS.sizes.xs, letterSpacing: 1.5,
-    fontFamily: FONTS.family.semibold, marginBottom: SPACING.lg,
-  },
+  cardHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: SPACING.sm, marginBottom: SPACING.md, minHeight: 26 },
+  cardTitle: { fontSize: 20, fontFamily: FONTS.family.heavy, letterSpacing: -0.4, flexShrink: 1 },
+  small: { fontSize: FONTS.sizes.xs, fontFamily: FONTS.family.regular },
+  empty: { fontSize: FONTS.sizes.sm, fontFamily: FONTS.family.regular, textAlign: 'center', paddingVertical: SPACING.xl },
 
-  // Overview
-  overviewRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: SPACING.md },
-  overviewItem: { flex: 1, alignItems: 'center' },
-  overviewDivider: { width: 1, height: 40 },
-  bigNum: { fontSize: 28, letterSpacing: -1 },
-  bigLabel: { fontSize: FONTS.sizes.xs, marginTop: 2 },
+  range: { flexDirection: 'row', alignSelf: 'center', borderRadius: 999, padding: 3, marginBottom: SPACING.lg },
+  rangeBtn: { paddingHorizontal: SPACING.xl, paddingVertical: 8, borderRadius: 999 },
+  rangeText: { fontSize: FONTS.sizes.sm, fontFamily: FONTS.family.semibold },
 
-  // Hardest sends
-  hardestRow: { flexDirection: 'row', gap: SPACING.sm },
-  hardestSquare: {
-    aspectRatio: 1,
-    borderRadius: 12,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 2,
-  },
-  hardestGrade: { fontSize: FONTS.sizes.lg, letterSpacing: -0.5 },
-  hardestSys: { fontSize: 9, textAlign: 'center' },
+  totals: { flexDirection: 'row', alignItems: 'center', paddingVertical: SPACING.sm },
+  total: { flex: 1, alignItems: 'center', gap: 2 },
+  totalDivider: { width: 1, height: 40 },
+  totalNum: { fontSize: 28, letterSpacing: -1, fontFamily: FONTS.family.heavy },
 
-  // Environment
-  envRow: { flexDirection: 'row', alignItems: 'center', gap: SPACING.md, marginBottom: SPACING.md },
-  envLabel: { fontSize: FONTS.sizes.sm, minWidth: 56 },
-  envTrack: { flex: 1, height: 6, borderRadius: 3, overflow: 'hidden' },
-  envFill: { height: '100%', borderRadius: 3 },
-  envPct: { fontSize: FONTS.sizes.xs, width: 28, textAlign: 'right' },
+  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACING.sm, marginTop: SPACING.lg },
+  tile: { flex: 1, borderRadius: 12, padding: SPACING.md, gap: 2 },
+  tileHalf: { flexBasis: '45%' },
+  tileNum: { fontSize: FONTS.sizes.xl, fontFamily: FONTS.family.heavy, letterSpacing: -0.5 },
 
-  // Improvement
-  impHeader: { flexDirection: 'row', marginBottom: SPACING.sm },
-  impRow: { flexDirection: 'row', marginBottom: SPACING.md },
-  impLabel: { fontSize: FONTS.sizes.sm, flex: 1 },
-  impColHead: { fontSize: FONTS.sizes.xs, width: 72, textAlign: 'center' },
-  impCell: { fontSize: FONTS.sizes.md, width: 72, textAlign: 'center' },
-  chartCaption: { fontSize: FONTS.sizes.sm, fontFamily: FONTS.family.semibold, marginBottom: SPACING.md },
-  chartTitleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: SPACING.sm, marginBottom: SPACING.md },
-
-  // Styles
-  styleRow: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm, marginBottom: SPACING.md },
-  styleName: { fontSize: FONTS.sizes.sm, width: 72 },
-  styleTrack: { flex: 1, height: 6, borderRadius: 3, overflow: 'hidden' },
-  styleFill: { height: '100%', borderRadius: 3 },
-  styleCount: { fontSize: FONTS.sizes.xs, width: 24, textAlign: 'right' },
-  styleHardest: { fontSize: FONTS.sizes.xs, width: 36, textAlign: 'right' },
-
-  // Types
-  typeRow: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm, marginBottom: SPACING.md },
-  typeName: { fontSize: FONTS.sizes.sm, width: 72 },
-  typeTrack: { flex: 1, height: 6, borderRadius: 3, overflow: 'hidden' },
-  typeFill: { height: '100%', borderRadius: 3 },
-  typeCount: { fontSize: FONTS.sizes.xs, width: 24, textAlign: 'right' },
-  typeChevron: { fontSize: FONTS.sizes.lg, width: 16, textAlign: 'right' },
+  spot: { margin: -SPACING.lg, borderRadius: 16, padding: SPACING.lg, minHeight: 132, justifyContent: 'flex-end', gap: 4, overflow: 'hidden' },
+  spotTop: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  spotLabel: { color: '#fff', fontSize: FONTS.sizes.sm, fontFamily: FONTS.family.medium },
+  spotName: { color: '#fff', fontSize: FONTS.sizes.xl, fontFamily: FONTS.family.heavy, letterSpacing: -0.5, maxWidth: '80%' },
 
   // Grade breakdown modal
   modalContainer: { flex: 1 },
@@ -840,14 +616,4 @@ const ss = StyleSheet.create({
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: SPACING.xs },
   legendDot: { width: 8, height: 8, borderRadius: 4 },
   legendText: { fontSize: FONTS.sizes.xs },
-
-  // Insights
-  insightRow: { flexDirection: 'row' },
-  insightDivider: { width: 1, marginHorizontal: SPACING.lg, alignSelf: 'stretch' },
-  insightItem: { flex: 1 },
-  insightValRow: { flexDirection: 'row', alignItems: 'baseline', gap: 4 },
-  insightVal: { fontSize: FONTS.sizes.xl },
-  insightUnit: { fontSize: FONTS.sizes.xs },
-  insightLabel: { fontSize: FONTS.sizes.xs, marginTop: 2 },
-  insightSubhead: { fontSize: FONTS.sizes.xs, letterSpacing: 1.2, fontFamily: FONTS.family.semibold, marginBottom: SPACING.md, marginTop: SPACING.xs },
 });
