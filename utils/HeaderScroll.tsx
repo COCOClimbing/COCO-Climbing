@@ -86,14 +86,14 @@ export function useHeaderScrollContext() {
 // Spread `topInset` into the scroll view's contentContainerStyle paddingTop
 // and call `onScroll` from its onScroll handler.
 export function useHeaderScroll(enabled = true) {
-  const { scrollY, headerHeight, register } = useContext(HeaderScrollContext);
+  const { scrollY, headerHeight, register, floating, headerHidden } = useContext(HeaderScrollContext);
   const tabActive = useContext(TabActiveContext);
   enabled = enabled && tabActive;
 
-  // Layout effect, not a plain effect: the layout drops its top padding only
-  // once a screen registers, so registering after paint drew the screen's
-  // first frame with both paddings (a header's height too low) and then it
-  // jumped up. This runs before that frame is shown.
+  // Layout effect, not a plain effect, so the header floats as early as it
+  // can. The screen's first frame can still be shown before this lands (it
+  // was, for half a second, opening Stats from Sessions), so topInset below
+  // must be right both before and after.
   useLayoutEffect(() => {
     if (!enabled) return;
     return register();
@@ -103,7 +103,10 @@ export function useHeaderScroll(enabled = true) {
     scrollY.setValue(e.nativeEvent.contentOffset.y);
   }, [scrollY]);
 
-  return { onScroll, topInset: headerHeight };
+  // The exact opposite of the layout's own top padding (app/_layout.tsx): one
+  // of the two leaves room for the header, never both. Always adding it here
+  // drew a screen a header's height too low until it had registered.
+  return { onScroll, topInset: floating || headerHidden ? headerHeight : 0 };
 }
 
 // Hide the app header while `active` (see headerHidden above).

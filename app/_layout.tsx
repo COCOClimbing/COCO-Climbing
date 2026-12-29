@@ -92,6 +92,31 @@ const updateCheckDone = checkAndApplyUpdate();
 // How long a page takes to fade in when you switch tabs
 const PAGE_FADE_MS = 100;
 
+// Switching tabs fades the new page in instead of popping it on; the header
+// and bottom bar stay solid. The page itself is always solid: a cover in the
+// background color sits over it and fades away. Rendered with the screen as
+// its key, so each switch mounts a new cover in the same update as the new
+// page. (Fading the page's own container didn't hold: it stayed at the last
+// fade's solid value until the new fade began, so a page that's slow to open,
+// like Stats, flashed up, went blank, then faded in.)
+function PageCover({ color }: { color: string }) {
+  const opacity = useRef(new Animated.Value(1)).current;
+  const [gone, setGone] = useState(false);
+  useEffect(() => {
+    // Start only once the new page has mounted, or part of the fade is missed
+    let raf2 = 0;
+    const raf1 = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(() => {
+        Animated.timing(opacity, { toValue: 0, duration: PAGE_FADE_MS, easing: Easing.out(Easing.quad), useNativeDriver: true })
+          .start(() => setGone(true));
+      });
+    });
+    return () => { cancelAnimationFrame(raf1); cancelAnimationFrame(raf2); };
+  }, [opacity]);
+  if (gone) return null;
+  return <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { zIndex: 100, backgroundColor: color, opacity }]} />;
+}
+
 function AppShell({ onReady }: { onReady: () => void }) {
   const { colors, mode } = useTheme();
   const { screen, navigate } = useNav();
@@ -101,36 +126,16 @@ function AppShell({ onReady }: { onReady: () => void }) {
   // Scanned Friends-page QR codes (coco://u/<username>); search needs sign-in
   useProfileLinkRouting(!!user && !loading);
 
+  // No fade on app start, only once you've switched tabs
+  const firstScreen = useRef<string | null>(screen);
+  if (screen !== firstScreen.current) firstScreen.current = null;
+
   // The Sessions tab stays mounted (hidden) after its first visit, so a
   // session you've opened is still open when you come back to the tab.
   const [sessionsMounted, setSessionsMounted] = useState(false);
   useEffect(() => {
     if (screen === 'sessions') setSessionsMounted(true);
   }, [screen]);
-
-  // Switching tabs fades the new page in instead of popping it on; the header
-  // and bottom bar stay solid. Not on app start. Each screen gets a fresh
-  // value that starts transparent, so the transparency arrives in the same
-  // update that puts the new page on screen. (Setting an existing value to 0
-  // took effect before the new page had mounted, which faded the old page.)
-  const switchedOnce = useRef(false);
-  const pageOpacity = React.useMemo(
-    () => new Animated.Value(switchedOnce.current ? 0 : 1),
-    [screen],
-  );
-  useEffect(() => {
-    if (!switchedOnce.current) { switchedOnce.current = true; return; }
-    // Start the fade only once the new page has mounted. The native animation
-    // drives the container directly, so starting it sooner faded the old
-    // page's content while the new page was still mounting.
-    let raf2 = 0;
-    const raf1 = requestAnimationFrame(() => {
-      raf2 = requestAnimationFrame(() => {
-        Animated.timing(pageOpacity, { toValue: 1, duration: PAGE_FADE_MS, easing: Easing.out(Easing.quad), useNativeDriver: true }).start();
-      });
-    });
-    return () => { cancelAnimationFrame(raf1); cancelAnimationFrame(raf2); };
-  }, [pageOpacity]);
 
   const [welcomeSeen, setWelcomeSeen] = useState<boolean | null>(null);
   const [onboardingDone, setOnboardingDone] = useState<boolean | null>(null);
@@ -275,8 +280,9 @@ function AppShell({ onReady }: { onReady: () => void }) {
       <SafeAreaView style={styles.root} edges={[]}>
         <View style={styles.body}>
           {/* Screens that opt into useHeaderScroll run under the floating
-              header; the rest start below it. */}
-          <Animated.View style={[styles.body, { backgroundColor: colors.bg, paddingTop: floating || headerHidden ? 0 : headerHeight, opacity: pageOpacity }]}>
+              header; the rest start below it. zIndex 0 keeps everything in
+              the page, the cover included, under the header and bottom bar. */}
+          <View style={[styles.body, { zIndex: 0, backgroundColor: colors.bg, paddingTop: floating || headerHidden ? 0 : headerHeight }]}>
             {screen !== 'friends' && renderScreen()}
             {(screen === 'sessions' || sessionsMounted) && (
               <View style={screen === 'sessions' ? styles.body : styles.hidden}>
@@ -286,7 +292,8 @@ function AppShell({ onReady }: { onReady: () => void }) {
               </View>
             )}
             <FriendsScreen />
-          </Animated.View>
+            {firstScreen.current === null && <PageCover key={screen} color={colors.bg} />}
+          </View>
           {!headerHidden && <AppHeader />}
           {isAdmin && <AdminFeedScreen />}
         </View>
