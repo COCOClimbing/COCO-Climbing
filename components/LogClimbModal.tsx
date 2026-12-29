@@ -25,7 +25,7 @@ import {
 import { shrinkPhotoForUpload } from '../utils/mediaUpload';
 import { supabase } from '../utils/supabase';
 import { useAuth } from '../utils/AuthContext';
-import { Pill, HoldColorDot, onColor } from './UI';
+import { Pill, Divider, HoldColorDot, onColor } from './UI';
 import GradePicker, { GradeSystem } from './GradePicker';
 import FriendPicker from './FriendPicker';
 import LocationPicker from './LocationPicker';
@@ -64,7 +64,7 @@ function Section({ id, active, onActivate, activateOnTouch = false, onLayout, ch
       onLayout={onLayout}
       onTouchStart={e => { startY.current = e.nativeEvent.pageY; if (activateOnTouch) onActivate(id); }}
       onTouchEnd={e => { if (Math.abs(e.nativeEvent.pageY - startY.current) < 10) onActivate(id); }}
-      style={[styles.section, { backgroundColor: colors.bgCard }, active && { borderColor: colors.accent }]}
+      style={[styles.section, active && { borderColor: colors.accent, backgroundColor: colors.accent + '0F' }]}
     >
       {children}
     </View>
@@ -721,6 +721,7 @@ export default function LogClimbModal({ visible, onClose, onSaved, existingClimb
                     {showTypeHere && typePill}
                   </View>
                   </Section>
+                  <Divider />
                 </>
               );
             })()}
@@ -753,6 +754,7 @@ export default function LogClimbModal({ visible, onClose, onSaved, existingClimb
                   />
                 </View>
                 </Section>
+                <Divider />
               </>
             )}
 
@@ -783,6 +785,7 @@ export default function LogClimbModal({ visible, onClose, onSaved, existingClimb
                   onChangeText={t => { setNewProjectName(t); setSelectedProjectId(undefined); }}
                 />
                 </Section>
+                <Divider />
               </>
             )}
 
@@ -805,6 +808,7 @@ export default function LogClimbModal({ visible, onClose, onSaved, existingClimb
                         </TouchableOpacity>
                       </View>
                       </Section>
+                      <Divider />
                     </>
                   );
                 })()}
@@ -860,6 +864,7 @@ export default function LogClimbModal({ visible, onClose, onSaved, existingClimb
                   </>
                 )}
                 </Section>
+                <Divider />
                 </>
                 )}
 
@@ -877,6 +882,7 @@ export default function LogClimbModal({ visible, onClose, onSaved, existingClimb
                       returnKeyType="done"
                     />
                     </Section>
+                    <Divider />
                   </>
                 )}
 
@@ -894,6 +900,7 @@ export default function LogClimbModal({ visible, onClose, onSaved, existingClimb
                       solidColor={CLIMB_TYPES.find(t => t.id === climbType)?.color ?? colors.accent}
                     />
                     </Section>
+                    <Divider />
                   </>
                 )}
               </>
@@ -954,6 +961,7 @@ export default function LogClimbModal({ visible, onClose, onSaved, existingClimb
                   )
                 )}
                 </Section>
+                <Divider />
               </>
             )}
 
@@ -968,6 +976,7 @@ export default function LogClimbModal({ visible, onClose, onSaved, existingClimb
                   ))}
                 </View>
                 </Section>
+                <Divider />
               </>
             )}
 
@@ -997,6 +1006,7 @@ export default function LogClimbModal({ visible, onClose, onSaved, existingClimb
                   })}
                 </View>
                 </Section>
+                <Divider />
               </>
             )}
 
@@ -1060,10 +1070,11 @@ export default function LogClimbModal({ visible, onClose, onSaved, existingClimb
 
             {askLocation && (
               <>
+                <Divider />
                 <Section id="location" active={activeSection === 'location'} onActivate={setActiveSection}>
                 <Text style={[styles.label, { color: colors.textPrimary }]}>Location</Text>
-                {/* The picker brings its own bottom gap; trim it to match the other cards */}
-                <View style={{ marginBottom: -SPACING.xs }}>
+                {/* The picker brings its own bottom gap; trim it like the session screen does */}
+                <View style={{ marginBottom: -SPACING.sm }}>
                   <LocationPicker filled value={location} onChange={setLocation} onOpenChange={open => { if (open) setActiveSection('location'); }} />
                 </View>
                 </Section>
@@ -1072,6 +1083,7 @@ export default function LogClimbModal({ visible, onClose, onSaved, existingClimb
 
             {askFriends && (
               <>
+                <Divider />
                 <Section id="friends" active={activeSection === 'friends'} onActivate={setActiveSection}>
                 <Text style={[styles.label, { color: colors.textPrimary }]}>Climbing with</Text>
                 <FriendPicker filled selected={friends} onChange={setFriends} onOpenChange={open => { if (open) setActiveSection('friends'); }} />
@@ -1080,6 +1092,7 @@ export default function LogClimbModal({ visible, onClose, onSaved, existingClimb
             )}
 
             {/* Media */}
+            <Divider />
             <Section id="media" active={activeSection === 'media'} onActivate={setActiveSection}>
             <Text style={[styles.label, { color: colors.textPrimary }]}>Media</Text>
             {mediaItems.length > 0 ? (
@@ -1189,16 +1202,15 @@ const styles = StyleSheet.create({
   headerTitle: { fontSize: FONTS.sizes.lg },
   scroll: { flex: 1 },
   scrollContent: { padding: SPACING.lg },
-  // Same card as the Stats page. The border is always there (clear until the
-  // section is active) so highlighting one doesn't shift anything.
+  // Fixed padding/border so highlighting a section doesn't shift anything
   section: {
-    padding: SPACING.lg - 1.5,
-    paddingBottom: SPACING.sm,
-    marginBottom: SPACING.lg,
-    borderWidth: 1.5,
+    marginHorizontal: -SPACING.sm,
+    paddingHorizontal: SPACING.sm - 1,
+    paddingTop: SPACING.sm,
+    paddingBottom: SPACING.xs,
+    borderWidth: 1,
     borderColor: 'transparent',
-    borderRadius: 16,
-    shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.12, shadowRadius: 6, elevation: 3,
+    borderRadius: 14,
   },
   promptLabel: { fontSize: FONTS.sizes.xs, letterSpacing: 1.5, marginBottom: SPACING.md },
   label: { fontSize: FONTS.sizes.lg, fontFamily: FONTS.family.heavy, letterSpacing: -0.5, marginBottom: SPACING.md },
