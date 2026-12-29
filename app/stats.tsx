@@ -294,7 +294,7 @@ export default function StatsScreen() {
       climbsByDay,
       streak: computeStreak(activeDates),
       biggestSession: Math.max(0, ...Object.values(bySession)),
-      avgPerSession: sessionCount > 0 ? Math.round(climbs.length / sessionCount) : 0,
+      avgPerSession: sessionCount > 0 ? Math.round((climbs.length / sessionCount) * 10) / 10 : 0,
       bestMonth: month ? new Date(`${month}-02T12:00:00`).toLocaleDateString('en-US', { month: 'short', year: 'numeric' }) : null,
       favSpot: top(byLocation),
       // Types with at least one climb on a rankable grade, for the dropdowns
@@ -389,9 +389,9 @@ export default function StatsScreen() {
   ];
   const sessionTiles = [
     { label: 'sessions', value: String(sessionCount) },
-    { label: 'climbs a session', value: String(overall.avgPerSession) },
+    { label: 'avg climbs a session', value: String(overall.avgPerSession) },
     { label: 'biggest session', value: String(overall.biggestSession) },
-    ...(overall.bestMonth ? [{ label: 'best month', value: overall.bestMonth }] : []),
+    ...(overall.bestMonth ? [{ label: 'biggest month', value: overall.bestMonth }] : []),
   ];
 
   return (
