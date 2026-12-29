@@ -8,6 +8,7 @@ import { endsNextDay } from '../utils/sessionTimes';
 import { useTheme } from '../utils/ThemeContext';
 import { useTabBarSpace } from './BottomTabBar';
 import { FONTS, SPACING } from '../utils/theme';
+import { CLIMB_TYPES } from '../utils/theme';
 import {
   format, startOfMonth, endOfMonth, eachDayOfInterval, startOfWeek,
   getDay, addMonths, subMonths, isAfter, isToday, differenceInCalendarMonths, parseISO
@@ -99,6 +100,9 @@ function DayCell({ day, inStreak, activeDates, dateTypeColors, selectedDate, onP
   // Extra types get extra rings outside the first, spaced tighter past three so they fit the cell
   const extraRings = ringColors.slice(1);
   const ringStep = extraRings.length > 2 ? 3 : 3.5;
+  // Today is a filled circle. Once you've climbed it shrinks to sit inside the
+  // first ring, so today shows every type like any other day.
+  const todayFill = ringColors.length ? DAY_SIZE - ringStep * 2 : DAY_SIZE;
   return (
     <TouchableOpacity style={styles.tileCell} onPress={() => onPressDay(iso)} activeOpacity={0.7}>
       {/* Grey tile, faded for days to come, like Your rhythm on Stats, and light
@@ -117,9 +121,11 @@ function DayCell({ day, inStreak, activeDates, dateTypeColors, selectedDate, onP
         })}
         <View style={[
           styles.dayCircle,
-          hasClimbs && !today && !isSelected && { borderWidth: 2.25, borderColor: mainColor },
-          today && !isSelected && { backgroundColor: colors.accent },
+          hasClimbs && !isSelected && { borderWidth: 2.25, borderColor: mainColor },
         ]}>
+          {today && !isSelected && (
+            <View style={{ position: 'absolute', width: todayFill, height: todayFill, borderRadius: todayFill / 2, backgroundColor: colors.accent }} />
+          )}
           <Text style={[styles.dayNum, {
             color: isSelected ? colors.bg : today ? '#000' : hasClimbs ? mainColor : colors.textPrimary,
             fontFamily: FONTS.family.bold,
@@ -133,6 +139,33 @@ function DayCell({ day, inStreak, activeDates, dateTypeColors, selectedDate, onP
   );
 }
 
+// What the circles and gold tiles mean. Lists only the types you've climbed.
+function CalendarKey({ dateTypeColors, streaks }: { dateTypeColors?: Record<string, string[]>; streaks: boolean }) {
+  const { colors, mode } = useTheme();
+  const used = new Set(Object.values(dateTypeColors ?? {}).flat());
+  const label = [styles.keyText, { color: colors.textSecondary }];
+  return (
+    <View style={styles.key}>
+      {CLIMB_TYPES.filter(t => used.has(t.color)).map(t => (
+        <View key={t.id} style={styles.keyItem}>
+          <View style={[styles.keyRing, { borderColor: t.color }]} />
+          <Text style={label}>{t.label}</Text>
+        </View>
+      ))}
+      <View style={styles.keyItem}>
+        <View style={[styles.keyRing, { borderColor: colors.accent, backgroundColor: colors.accent }]} />
+        <Text style={label}>Today</Text>
+      </View>
+      {streaks && (
+        <View style={styles.keyItem}>
+          <View style={[styles.streakSwatch, { backgroundColor: STREAK_TINT[mode] }]} />
+          <Text style={label}>Streak weeks</Text>
+        </View>
+      )}
+    </View>
+  );
+}
+
 // Chronological, like the iOS Calendar: the current month sits at the bottom
 // and scrolling up goes into the past. Starts far enough back to cover the
 // oldest session and loads another year whenever you reach the top. The list
@@ -142,7 +175,7 @@ function ScrollingMonths({ activeDates, dateTypeColors, onSelectDate, streakWeek
   activeDates: string[]; dateTypeColors?: Record<string, string[]>; onSelectDate: (date: string) => void;
   streakWeeks?: Set<string>;
 }) {
-  const { colors, mode } = useTheme();
+  const { colors } = useTheme();
   const tabBarSpace = useTabBarSpace();
   const oldest = activeDates.reduce<string | null>((min, d) => (min === null || d < min ? d : min), null);
   const monthsToOldest = oldest ? differenceInCalendarMonths(new Date(), parseISO(oldest)) + 1 : 0;
@@ -169,12 +202,7 @@ function ScrollingMonths({ activeDates, dateTypeColors, onSelectDate, streakWeek
         onEndReachedThreshold={1}
         initialNumToRender={3}
         // Inverted, so the header is what sits under the current month
-        ListHeaderComponent={streakWeeks?.size ? (
-          <View style={styles.streakKey}>
-            <View style={[styles.streakSwatch, { backgroundColor: STREAK_TINT[mode] }]} />
-            <Text style={[styles.streakKeyText, { color: colors.textSecondary }]}>Streak weeks</Text>
-          </View>
-        ) : null}
+        ListHeaderComponent={<CalendarKey dateTypeColors={dateTypeColors} streaks={!!streakWeeks?.size} />}
         renderItem={({ item }) => {
           const month = subMonths(startOfMonth(new Date()), item);
           return (
@@ -410,9 +438,11 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', paddingHorizontal: SPACING.md, paddingVertical: SPACING.sm },
   grid: { paddingHorizontal: SPACING.md, flex: 1 },
   weekRow: { flexDirection: 'row' },
-  streakKey: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingTop: SPACING.sm, paddingBottom: SPACING.xxl },
+  key: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: SPACING.lg, rowGap: SPACING.sm, paddingHorizontal: SPACING.lg, paddingTop: SPACING.md, paddingBottom: SPACING.xxl },
+  keyItem: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  keyRing: { width: 14, height: 14, borderRadius: 7, borderWidth: 2.25 },
   streakSwatch: { width: 14, height: 14, borderRadius: 4 },
-  streakKeyText: { fontSize: FONTS.sizes.xs, fontFamily: FONTS.family.regular },
+  keyText: { fontSize: FONTS.sizes.xs, fontFamily: FONTS.family.regular },
   cell: { width: CELL_W, height: CELL_W, alignItems: 'center', justifyContent: 'center' },
   dayHeaderCell: { width: CELL_W, alignItems: 'center' },
   tileCell: { width: CELL_W, height: TILE_H + TILE_GAP, paddingHorizontal: TILE_GAP / 2, paddingBottom: TILE_GAP },
