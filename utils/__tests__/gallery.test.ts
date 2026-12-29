@@ -18,17 +18,17 @@ describe('projectPhotoUris', () => {
     expect(uris).toEqual(['own', 'send-a', 'send-b', 'legacy', 'first']);
   });
 
-  it('leaves out other climbs, videos and repeats', () => {
+  it('leaves out other climbs and repeats, and keeps videos in place', () => {
     const uris = projectPhotoUris({ id: 'p1', mediaUris: ['a'] }, [
       climb({ date: '2026-11-03T10:00:00Z', mediaUris: ['a', 'clip', 'b'], mediaTypes: ['photo', 'video', 'photo'] }),
       climb({ date: '2026-11-02T10:00:00Z', projectId: 'p2', mediaUris: ['other'] }),
       climb({ date: '2026-11-01T10:00:00Z', projectId: undefined, mediaUris: ['unlinked'] }),
       climb({ date: '2026-10-31T10:00:00Z' }),
     ] as any, []);
-    expect(uris).toEqual(['a', 'b']);
+    expect(uris).toEqual(['a', 'clip', 'b']);
   });
 
-  it('includes photos from sessions the project was worked in, once each', () => {
+  it('includes media from sessions the project was worked in, once each', () => {
     const uris = projectPhotoUris({ id: 'p1' }, [
       climb({ date: '2026-11-01T10:00:00Z', sessionId: 's1' }),
       climb({ date: '2026-11-20T10:00:00Z', sessionId: 's2', mediaUris: ['climb'] }),
@@ -39,6 +39,6 @@ describe('projectPhotoUris', () => {
       { id: 's2', mediaUris: ['session', 'clip'], mediaTypes: ['photo', 'video'] },
       { id: 's3', mediaUris: ['other-session'] },
     ] as any);
-    expect(uris).toEqual(['session', 'climb', 'legacy-session']);
+    expect(uris).toEqual(['session', 'clip', 'climb', 'legacy-session']);
   });
 });

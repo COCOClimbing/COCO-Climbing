@@ -60,6 +60,13 @@ export default function ClimbCard({ climb, onPress, onLongPress, onPressOut, com
         )}
         {!isTraining && (
           <View style={styles.badgeGroup}>
+            {/* Logged from the lock screen: notes, route name and media still to add */}
+            {climb.needsDetails && (
+              <View style={[styles.projectPill, { backgroundColor: colors.textSecondary + '22' }]}>
+                <Ionicons name="lock-closed" size={10} color={colors.textSecondary} />
+                <Text style={[styles.projectPillText, { color: colors.textSecondary }]}>Add details</Text>
+              </View>
+            )}
             {/* Marks an attempt/send on one of the climber's own projects */}
             {(climb.projectId || climb.projectName) && (
               <View style={[styles.projectPill, { backgroundColor: colors.accent + '20' }]}>
@@ -144,8 +151,8 @@ const styles = StyleSheet.create({
   card: { borderRadius: 12, borderWidth: 1, padding: SPACING.lg, marginBottom: SPACING.md },
   cardCompact: { padding: SPACING.md, marginBottom: SPACING.sm },
   topRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: SPACING.sm },
-  gradeGroup: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm },
-  badgeGroup: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  gradeGroup: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm, flexShrink: 1, marginRight: SPACING.sm },
+  badgeGroup: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 },
   // Same size as OutcomeBadge so the two sit as a pair
   projectPill: { flexDirection: 'row', alignItems: 'center', gap: 3, borderRadius: 6, paddingHorizontal: SPACING.sm, paddingVertical: 3 },
   projectPillText: { fontSize: FONTS.sizes.xs, fontFamily: FONTS.family.semibold, letterSpacing: 0.5 },

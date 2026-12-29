@@ -11,6 +11,8 @@ import { getAllClimbs, getAllSessions, NamedProject } from '../utils/storage';
 import { getProjectPhotos } from '../utils/gallery';
 import { GradeBadge, HoldColorDot } from './UI';
 import { NaturalPhoto } from './SessionCard';
+import FeedVideo from './FeedVideo';
+import { isVideoUri } from '../utils/media';
 import PhotoViewer, { usePhotoOrigins } from './PhotoViewer';
 import { TabSwipeGuard } from '../utils/useTabSwipe';
 import { format, parseISO } from 'date-fns';
@@ -181,7 +183,16 @@ export default function ProjectDetailModal({ visible, project: projectProp, refr
               <Text style={[ss.photosLabel, { color: colors.textMuted, fontFamily: FONTS.family.regular }]}>MEDIA</Text>
               <TabSwipeGuard>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={ss.photoStrip}>
-                  {photos.uris.map((uri, index) => (
+                  {photos.uris.map((uri, index) => isVideoUri(uri) ? (
+                    <FeedVideo
+                      key={uri}
+                      uri={uri}
+                      height={220}
+                      viewRef={register(uri, 10)}
+                      suspended={!!viewer}
+                      onPress={() => setViewer({ uris: photos.uris, index })}
+                    />
+                  ) : (
                     <NaturalPhoto
                       key={uri}
                       uri={uri}

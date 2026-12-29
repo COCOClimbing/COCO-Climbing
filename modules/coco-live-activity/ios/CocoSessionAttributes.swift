@@ -1,0 +1,1 @@
+../../../targets/coco-live-activity/_shared/CocoSessionAttributes.swift

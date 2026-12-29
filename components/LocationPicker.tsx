@@ -14,6 +14,7 @@ import { FONTS, SPACING } from '../utils/theme';
 import { useTheme } from '../utils/ThemeContext';
 import { useSlideSheet } from '../utils/useSlideSheet';
 import { rememberLocationCoords } from '../utils/sessionCoords';
+import { CocoPlaceSearch } from '../modules/coco-place-search';
 
 const RECENT_KEY = 'coco_recent_locations';
 const MAX_RECENT = 8;
@@ -22,9 +23,39 @@ interface SearchResult {
   id: string;
   primary: string;
   secondary: string;
-  fullName: string;
-  lat: number;
-  lng: number;
+  // OpenStreetMap results come with the saved name and coordinates; Apple
+  // suggestions are looked up when tapped (resolvePlace)
+  fullName?: string;
+  lat?: number;
+  lng?: number;
+}
+
+type Coords = { lat: number; lng: number };
+
+// "Iron City Boulders, Pittsburgh": the same shape the OpenStreetMap search saves
+function placeName(name: string, locality: string): string {
+  return locality && locality !== name ? `${name}, ${locality}` : name;
+}
+
+// Apple Maps suggestions where available (iOS 1.1.7+), else OpenStreetMap.
+// null = superseded by a newer query.
+async function searchPlaces(query: string, near: Coords | null): Promise<SearchResult[] | null> {
+  if (!CocoPlaceSearch) return searchNominatim(query);
+  const rows = await CocoPlaceSearch.complete(query, near?.lat ?? null, near?.lng ?? null);
+  if (!rows) return null;
+  return rows.map((r, i) => ({ id: `a-${i}-${r.title}-${r.subtitle}`, primary: r.title, secondary: r.subtitle }));
+}
+
+// The name to save and its coordinates, for a tapped result
+async function resolvePlace(item: SearchResult, near: Coords | null): Promise<{ name: string; coords?: Coords }> {
+  if (item.fullName) {
+    return { name: item.fullName, coords: item.lat != null && item.lng != null ? { lat: item.lat, lng: item.lng } : undefined };
+  }
+  try {
+    const place = await CocoPlaceSearch?.resolve(item.primary, item.secondary, near?.lat ?? null, near?.lng ?? null);
+    if (place) return { name: placeName(item.primary, place.locality), coords: { lat: place.lat, lng: place.lng } };
+  } catch {}
+  return { name: item.primary };
 }
 
 async function getRecentLocations(): Promise<string[]> {
@@ -61,7 +92,7 @@ interface NominatimResult {
   };
 }
 
-async function searchPlaces(query: string): Promise<SearchResult[]> {
+async function searchNominatim(query: string): Promise<SearchResult[]> {
   const url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(query)}&format=json&limit=6&addressdetails=1`;
   const res = await fetch(url, { headers: { 'User-Agent': 'COCO-ClimbingApp/1.0' } });
   const data: NominatimResult[] = await res.json();
@@ -108,6 +139,14 @@ export default function LocationPicker({ value, onChange, onOpenChange }: Props)
   // Where the last picked place is (map result or GPS), so saving that name
   // also records its coordinates for "Climbers at your gyms"
   const pickedRef = useRef<{ name: string; lat: number; lng: number } | null>(null);
+  // Last known position, so nearby places rank first (only if already allowed:
+  // opening the picker never asks for location)
+  const nearRef = useRef<Coords | null>(null);
+  // Only the newest search's answer is shown; slower, older ones are dropped
+  const searchSeq = useRef(0);
+  // Set when a pick fills the box, so that text doesn't start a new search
+  // and pop the results list back up
+  const skipSearch = useRef(false);
   const insets = useSafeAreaInsets();
   const { translateY, close } = useSlideSheet(modalVisible, () => setModalVisible(false));
   useEffect(() => { onOpenChange?.(modalVisible); }, [modalVisible]);
@@ -119,14 +158,25 @@ export default function LocationPicker({ value, onChange, onOpenChange }: Props)
       setSearchResults([]);
       getRecentLocations().then(setRecentLocations);
       setTimeout(() => inputRef.current?.focus(), 100);
+      Location.getForegroundPermissionsAsync()
+        .then(p => (p.granted ? Location.getLastKnownPositionAsync({ maxAge: 30 * 60 * 1000 }) : null))
+        .then(pos => { if (pos) nearRef.current = { lat: pos.coords.latitude, lng: pos.coords.longitude }; })
+        .catch(() => {});
     }
   }, [modalVisible]);
 
   // Debounced place search
   useEffect(() => {
     if (debounceRef.current) clearTimeout(debounceRef.current);
+    const seq = ++searchSeq.current;
+    if (skipSearch.current) {
+      skipSearch.current = false;
+      setSearching(false);
+      return;
+    }
 
-    if (searchText.trim().length < 3) {
+    // Apple suggests from 2 letters; OpenStreetMap needs more to be useful
+    if (searchText.trim().length < (CocoPlaceSearch ? 2 : 3)) {
       setSearchResults([]);
       setSearching(false);
       return;
@@ -134,14 +184,16 @@ export default function LocationPicker({ value, onChange, onOpenChange }: Props)
 
     setSearching(true);
     debounceRef.current = setTimeout(async () => {
+      let results: SearchResult[] | null;
       try {
-        const results = await searchPlaces(searchText.trim());
-        setSearchResults(results);
+        results = await searchPlaces(searchText.trim(), nearRef.current);
       } catch {
-        setSearchResults([]);
+        results = [];
       }
+      if (seq !== searchSeq.current || results === null) return; // a newer search owns the list
+      setSearchResults(results);
       setSearching(false);
-    }, 400);
+    }, CocoPlaceSearch ? 150 : 400);
   }, [searchText]);
 
   const filteredRecent = recentLocations.filter(
@@ -191,6 +243,7 @@ export default function LocationPicker({ value, onChange, onOpenChange }: Props)
 
   // Picking a result only fills the box; the checkmark saves it
   function handleSelect(name: string) {
+    if (name !== searchText) skipSearch.current = true;
     setSearchText(name);
     setSearchResults([]);
     Keyboard.dismiss();
@@ -334,9 +387,11 @@ export default function LocationPicker({ value, onChange, onOpenChange }: Props)
                 renderItem={({ item }) => (
                   <GHTouchableOpacity
                     style={[styles.resultRow, { borderBottomColor: colors.border }]}
-                    onPress={() => {
-                      pickedRef.current = { name: item.fullName, lat: item.lat, lng: item.lng };
-                      handleSelect(item.fullName);
+                    onPress={async () => {
+                      searchSeq.current++; // drop any search still in flight
+                      const { name, coords } = await resolvePlace(item, nearRef.current);
+                      pickedRef.current = coords ? { name, ...coords } : null;
+                      handleSelect(name);
                     }}
                     activeOpacity={0.7}
                   >

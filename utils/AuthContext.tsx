@@ -4,9 +4,9 @@ import { Session, User } from '@supabase/supabase-js';
 import { supabase, adminDeleteUser } from './supabase';
 import { syncSessionCoords } from './sessionCoords';
 import { mergePresets } from './presets';
-import { mergeData, upsertProfile, getCloudProfile, reuploadMissingMedia, migrateLocalMediaUrls, migrateLocalMediaHost, recoverOrphanedR2Media, cleanupOrphanedR2Media, cleanupOrphanedCloudRecords, cleanupOrphanedLocalRecords, processPendingDeletes } from './cloudSync';
+import { mergeData, upsertProfile, getCloudProfile, reuploadMissingMedia, migrateLocalMediaUrls, migrateLocalMediaHost, recoverOrphanedR2Media, cleanupOrphanedR2Media, cleanupOrphanedCloudRecords, cleanupOrphanedLocalRecords, processPendingDeletes, retryPendingMediaOnForeground } from './cloudSync';
 import { deleteMedia } from './mediaUpload';
-import { setCloudUserId, setInitialSyncSettled, triggerClimbsRefresh, triggerSessionsRefresh, triggerProjectsRefresh, triggerStatsRefresh, triggerFeedRefresh } from './storage';
+import { setCloudUserId, setInitialSyncSettled, isInitialSyncSettled, triggerClimbsRefresh, triggerSessionsRefresh, triggerProjectsRefresh, triggerStatsRefresh, triggerFeedRefresh } from './storage';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as FileSystem from 'expo-file-system/legacy';
 import { updateCheckSettled } from './updateGate';
@@ -134,6 +134,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setInitialSyncSettled(true);
     }
   }, [user]);
+
+  // Back in the foreground: upload media that's still only on this phone (an
+  // upload cut off by backgrounding the app). Friends' feeds only show uploaded
+  // media, and without this a failed clip waited for the next cold launch.
+  // Skipped while the launch sync is running, which does the same pass.
+  useEffect(() => {
+    if (!user) return;
+    const userId = user.id;
+    const sub = AppState.addEventListener('change', state => {
+      if (state === 'active' && isInitialSyncSettled()) {
+        retryPendingMediaOnForeground(userId).catch(() => {});
+      }
+    });
+    return () => sub.remove();
+  }, [user?.id]);
 
   async function loadProfile(userId: string) {
     const { data } = await supabase

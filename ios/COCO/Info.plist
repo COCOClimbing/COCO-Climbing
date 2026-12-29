@@ -19,7 +19,7 @@
     <key>CFBundlePackageType</key>
     <string>$(PRODUCT_BUNDLE_PACKAGE_TYPE)</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.1.6</string>
+    <string>1.1.7</string>
     <key>CFBundleSignature</key>
     <string>????</string>
     <key>CFBundleURLTypes</key>
@@ -33,7 +33,7 @@
       </dict>
     </array>
     <key>CFBundleVersion</key>
-    <string>16</string>
+    <string>17</string>
     <key>ITSAppUsesNonExemptEncryption</key>
     <false/>
     <key>LSApplicationQueriesSchemes</key>
@@ -64,6 +64,8 @@
     <string>COCO uses your microphone to record climb videos.</string>
     <key>NSPhotoLibraryUsageDescription</key>
     <string>COCO saves climb photos and videos to your library.</string>
+    <key>NSSupportsLiveActivities</key>
+    <true/>
     <key>NSUserNotificationsUsageDescription</key>
     <string>COCO notifies you when friends tag you in a climbing session.</string>
     <key>RCTNewArchEnabled</key>

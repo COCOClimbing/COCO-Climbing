@@ -3,6 +3,8 @@ import { View, Text, ScrollView, Modal, TouchableOpacity, Animated, Dimensions }
 import { Ionicons } from '@expo/vector-icons';
 import { FONTS } from '../utils/theme';
 import ZoomablePhoto, { Rect } from './ZoomablePhoto';
+import ViewerVideo from './ViewerVideo';
+import { isVideoUri } from '../utils/media';
 import { TabSwipeGuard } from '../utils/useTabSwipe';
 
 type Measurable = { measureInWindow: (cb: (x: number, y: number, w: number, h: number) => void) => void };
@@ -40,7 +42,7 @@ interface Props {
   clipTo?: React.RefObject<ScrollView | null> | null;
 }
 
-// Full-screen photo viewer: swipe between photos, pinch/double-tap to zoom, drag
+// Full-screen photo/video viewer: swipe between them, pinch/double-tap to zoom photos and videos, drag
 // down to shrink the photo and fade the backdrop away, revealing the screen behind;
 // let go and it settles back onto its thumbnail. Mount it only while open.
 export default function PhotoViewer({ uris, initialIndex, onClose, origins, clipTo }: Props) {
@@ -120,7 +122,9 @@ export default function PhotoViewer({ uris, initialIndex, onClose, origins, clip
           onMomentumScrollEnd={e => setIndex(Math.round(e.nativeEvent.contentOffset.x / width))}
           style={{ flex: 1 }}
         >
-          {uris.map((uri, i) => (
+          {uris.map((uri, i) => isVideoUri(uri) ? (
+            <ViewerVideo key={i} uri={uri} width={width} height={height} active={i === index} />
+          ) : (
             <ZoomablePhoto
               key={i}
               uri={uri}

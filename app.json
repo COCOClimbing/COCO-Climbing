@@ -2,7 +2,7 @@
   "expo": {
     "name": "COCO",
     "slug": "coco-climbing",
-    "version": "1.1.6",
+    "version": "1.1.7",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
@@ -12,7 +12,7 @@
       "checkAutomatically": "NEVER",
       "fallbackToCacheTimeout": 0
     },
-    "runtimeVersion": "1.1.4",
+    "runtimeVersion": "1.1.7",
     "splash": {
       "image": "./assets/splash.png",
       "resizeMode": "cover",
@@ -33,9 +33,16 @@
         "NSUserNotificationsUsageDescription": "COCO notifies you when friends tag you in a climbing session.",
         "ITSAppUsesNonExemptEncryption": false,
         "FacebookAppID": "2188945488595075",
-        "FacebookDisplayName": "COCO"
+        "FacebookDisplayName": "COCO",
+        "NSSupportsLiveActivities": true
       },
-      "buildNumber": "16"
+      "buildNumber": "17",
+      "entitlements": {
+        "com.apple.security.application-groups": [
+          "group.com.cococlimbing.app"
+        ]
+      },
+      "appleTeamId": "LRML2QBCBV"
     },
     "android": {
       "versionCode": 1,
@@ -61,7 +68,9 @@
           "sounds": []
         }
       ],
-      "expo-sharing"
+      "expo-sharing",
+      "expo-video",
+      "@bacons/apple-targets"
     ],
     "extra": {
       "eas": {

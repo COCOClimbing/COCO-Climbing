@@ -12,6 +12,8 @@ import { upsertProfile } from '../utils/cloudSync';
 import { getBlockedUsers, unblockUser, BlockedUser } from '../utils/moderationApi';
 import { getNotificationPrefs, saveNotificationPrefs, NotificationPrefs } from '../utils/notificationPrefs';
 import { registerForPushNotifications } from '../utils/notifications';
+import { useAutoplayVideos, setAutoplayVideos } from '../utils/media';
+import { useLockScreenControls, setLockScreenControls, lockScreenControlsSupported } from '../utils/liveActivity';
 import EditProfileModal from '../components/EditProfileModal';
 import PushScreen from '../components/PushScreen';
 
@@ -35,6 +37,8 @@ export default function SettingsScreen() {
   const tabBarSpace = useTabBarSpace();
   const { preference, colors, setMode } = useTheme();
   const { user, profileName, avatarUrl, username, hometown, bio, isPrivate, deleteAccount, signOut, syncNow, refreshProfile } = useAuth();
+  const autoplayVideos = useAutoplayVideos();
+  const lockScreenControls = useLockScreenControls();
   const [deleting, setDeleting] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [editProfileVisible, setEditProfileVisible] = useState(false);
@@ -299,6 +303,44 @@ export default function SettingsScreen() {
                 ))}
               </>
             )}
+          </View>
+        </>
+      )}
+
+      {/* Videos */}
+      <Text style={[styles.sectionLabel, { color: colors.textMuted, marginTop: SPACING.xl }]}>VIDEOS</Text>
+      <View style={[styles.card, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
+        <View style={styles.privacyRow}>
+          <View style={{ flex: 1, paddingRight: SPACING.md }}>
+            <Text style={[styles.privacyLabel, { color: colors.textPrimary }]}>Autoplay Videos</Text>
+            <Text style={[styles.privacyHint, { color: colors.textMuted }]}>Play videos muted as you scroll</Text>
+          </View>
+          <Switch
+            value={autoplayVideos}
+            onValueChange={setAutoplayVideos}
+            trackColor={{ false: colors.border, true: colors.accent }}
+            thumbColor="#fff"
+          />
+        </View>
+      </View>
+
+      {/* Lock screen — only on phones that can show Live Activities */}
+      {lockScreenControlsSupported() && (
+        <>
+          <Text style={[styles.sectionLabel, { color: colors.textMuted, marginTop: SPACING.xl }]}>LOCK SCREEN</Text>
+          <View style={[styles.card, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
+            <View style={styles.privacyRow}>
+              <View style={{ flex: 1, paddingRight: SPACING.md }}>
+                <Text style={[styles.privacyLabel, { color: colors.textPrimary }]}>Lock Screen Controls</Text>
+                <Text style={[styles.privacyHint, { color: colors.textMuted }]}>Log climbs from your lock screen during a session</Text>
+              </View>
+              <Switch
+                value={lockScreenControls}
+                onValueChange={setLockScreenControls}
+                trackColor={{ false: colors.border, true: colors.accent }}
+                thumbColor="#fff"
+              />
+            </View>
           </View>
         </>
       )}
