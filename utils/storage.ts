@@ -224,8 +224,12 @@ export async function getValidActiveSessionId(): Promise<string | null> {
     return null;
   }
 
-  // Use lastClimbAt if available, otherwise fall back to startedAt
-  const checkTime = session.lastClimbAt ?? session.startedAt;
+  // Latest of lastClimbAt and the climbs' own times, otherwise startedAt.
+  // lastClimbAt is only on this phone, so a session pulled from the cloud lacks it.
+  const climbTimes = [session.lastClimbAt, ...(await getClimbsBySession(id)).map(c => c.date)]
+    .map(t => (t ? new Date(t).getTime() : NaN))
+    .filter(ms => !Number.isNaN(ms));
+  const checkTime = climbTimes.length > 0 ? Math.max(...climbTimes) : session.startedAt;
   if (checkTime) {
     const elapsed = Date.now() - new Date(checkTime).getTime();
     if (elapsed > SESSION_IDLE_MS) {
@@ -455,7 +459,11 @@ export async function bulkSaveClimbs(incoming: Climb[]): Promise<void> {
 export async function bulkSaveSessions(incoming: Session[]): Promise<void> {
   const existing = await getAllSessions();
   const map = new Map(existing.map(s => [s.id, s]));
-  for (const s of incoming) map.set(s.id, s);
+  // lastClimbAt is never uploaded; keep it when a cloud row replaces the local session
+  for (const s of incoming) {
+    const lastClimbAt = s.lastClimbAt ?? map.get(s.id)?.lastClimbAt;
+    map.set(s.id, lastClimbAt ? { ...s, lastClimbAt } : s);
+  }
   await AsyncStorage.setItem(KEYS.SESSIONS, JSON.stringify([...map.values()]));
 }
 
