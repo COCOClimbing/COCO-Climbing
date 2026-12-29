@@ -17,7 +17,7 @@ export function weekStartOf(date: string | Date): string {
   return format(startOfWeek(d, { weekStartsOn: 1 }), 'yyyy-MM-dd');
 }
 
-// A streak only counts (chip, banner, calendar stripe) once it's 2+ weeks.
+// A streak only counts (chip, banner, calendar highlight) once it's 2+ weeks.
 // supabase_streaks.sql uses the same threshold for the feed banner.
 export const MIN_STREAK_WEEKS = 2;
 
@@ -85,7 +85,7 @@ export function computeStreak(dates: string[], today: Date = new Date()): Streak
 }
 
 // Mondays of the counted weeks that belong to a streak (capped length 2+) —
-// the weeks the Sessions calendar draws a streak band across.
+// the weeks the Sessions calendar highlights.
 export function streakBandWeeks(dates: string[]): Set<string> {
   return new Set(streakRuns(dates).filter(r => r.length >= MIN_STREAK_WEEKS).flatMap(r => r.weeks));
 }

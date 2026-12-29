@@ -153,7 +153,6 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
   // Edit form opened from a climb's page; it sits on top of that page.
   const [detailEditOpen, setDetailEditOpen] = useState(false);
   const [changeDateSession, setChangeDateSession] = useState<DaySession | null>(null);
-  const [selectedCalDate, setSelectedCalDate] = useState<string | undefined>();
   const [sessionTitle, setSessionTitle] = useState('');
   const [editingTitle, setEditingTitle] = useState(false);
   // Which picker card (Location / Climbing with) has its sheet open, so it can be highlighted
@@ -350,7 +349,7 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
   const listDaysRef = useRef(listDays);
   listDaysRef.current = listDays;
   const [visibleCount, setVisibleCount] = useState(SESSIONS_PAGE);
-  // Calendar streak bands: weeks in a run of 2+, counting sessions with entries
+  // Calendar streak highlight: weeks in a run of 2+, counting sessions with entries
   const streakWeeks = useMemo(
     () => streakBandWeeks(days.filter(d => d.climbs.length > 0).map(d => d.date)),
     [days],
@@ -914,7 +913,6 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
   }
 
   function handleCalendarSelect(dateStr: string) {
-    setSelectedCalDate(dateStr);
     onShowList?.();
     const existing = listDays.find(d => d.date === dateStr);
     if (existing) {
@@ -1648,7 +1646,6 @@ export default function SessionsScreen({ calendarMode = false, onShowList }: { c
             dateTypeColors={dateTypeColors}
             streakWeeks={streakWeeks}
             onSelectDate={handleCalendarSelect}
-            selectedDate={selectedCalDate}
             mode="view"
           />
         ) : (
