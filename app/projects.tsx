@@ -1,12 +1,14 @@
 import React, { useState, useCallback, useEffect } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, Alert } from 'react-native';
+import { View, Text, StyleSheet, FlatList, ScrollView, TouchableOpacity, Alert } from 'react-native';
 import { FONTS, SPACING, Climb, CLIMB_TYPES } from '../utils/theme';
 import { useTheme } from '../utils/ThemeContext';
 import { useTabBarSpace } from '../components/BottomTabBar';
-import { getAllClimbs, saveClimb, deleteClimb, getAllNamedProjects, deleteNamedProject, getAllSessions, NamedProject, setProjectsRefreshCallback } from '../utils/storage';
+import { getAllClimbs, saveClimb, deleteClimb, getAllNamedProjects, deleteNamedProject, getAllSessions, NamedProject, setProjectsRefreshCallback, getProjectOrder, saveProjectOrder } from '../utils/storage';
 import { EmptyState, GradeBadge, HoldColorDot } from '../components/UI';
 import { useOnTabReturn } from '../utils/HeaderScroll';
-import SwipeableProjectCard from '../components/SwipeableProjectCard';
+import SwipeToDelete from '../components/SwipeToDelete';
+import ReorderList, { DragControls } from '../components/ReorderList';
+import { orderClimbs } from '../utils/sessionHelpers';
 import AddProjectModal from '../components/AddProjectModal';
 import LogClimbModal from '../components/LogClimbModal';
 import ProjectDetailModal from '../components/ProjectDetailModal';
@@ -43,6 +45,21 @@ export default function ProjectsScreen() {
   // Project to open in the edit form once its detail page has finished closing.
   const editAfterCloseRef = React.useRef<NamedProject | null>(null);
   const [projectsRefreshKey, setProjectsRefreshKey] = useState(0);
+  // Hold a project to drag it into place: the page stops scrolling meanwhile,
+  // except near the top and bottom edges (see ReorderList)
+  const [dragging, setDragging] = useState(false);
+  const listRef = React.useRef<ScrollView>(null);
+  const listWrapRef = React.useRef<View>(null);
+  const listTop = React.useRef(0);
+  const listY = React.useRef(0);
+  const listContentH = React.useRef(0);
+  const listViewH = React.useRef(0);
+  const autoScroll = {
+    scrollTo: (y: number) => listRef.current?.scrollTo({ y, animated: false }),
+    metrics: () => ({ offset: listY.current, contentH: listContentH.current, viewH: listViewH.current }),
+    get topInset() { return listTop.current; },
+    bottomInset: tabBarSpace,
+  };
 
   const load = useCallback(async () => {
     const all = await getAllClimbs();
@@ -75,7 +92,8 @@ export default function ProjectsScreen() {
         gradeSystem: (p.grade.startsWith('V') || p.grade === 'VB' ? 'v-scale' : 'yds') as any,
         attempts: 0,
       }));
-    setProjects(projectsFromRegistry);
+    // Your own order; projects added since you last moved one go on top
+    setProjects(orderClimbs(projectsFromRegistry, await getProjectOrder()));
 
     const projectMap: Record<string, { climbs: Climb[]; sent?: Climb }> = {};
     all.filter(c => c.projectId).forEach(c => {
@@ -132,25 +150,25 @@ export default function ProjectsScreen() {
     const grades = item.climbs.map(c => c.grade).filter(Boolean);
     const boards = [...new Set(item.climbs.map(c => c.boardName).filter(Boolean))];
     return (
-      <SwipeableProjectCard onDelete={() => handleDeletePreset(item)}>
+      <SwipeToDelete radius={16} onDelete={() => handleDeletePreset(item)}>
         <TouchableOpacity
-          style={[styles.projectCard, { backgroundColor: colors.bgCard, borderColor: colors.border, borderLeftColor: colors.textSecondary }]}
+          style={[styles.projectCard, { backgroundColor: colors.bgCard }]}
           onPress={() => { setEditingPreset(item); setPresetEditorVisible(true); }}
           activeOpacity={0.75}
         >
           <View style={styles.projectCenter}>
-            <Text style={[styles.projectName, { color: colors.textPrimary, fontFamily: FONTS.family.semibold }]} numberOfLines={1}>{item.name}</Text>
-            <Text style={[styles.projectAge, { color: colors.textMuted }]} numberOfLines={1}>
+            <Text style={[styles.projectName, { color: colors.textPrimary, fontFamily: FONTS.family.bold }]} numberOfLines={1}>{item.name}</Text>
+            <Text style={[styles.projectAge, { color: colors.textSecondary }]} numberOfLines={1}>
               {item.climbs.length} {item.climbs.length === 1 ? 'climb' : 'climbs'}
               {boards.length ? ` · ${boards.join(', ')}` : ''}
             </Text>
-            <Text style={[styles.projectMeta, { color: colors.accent }]} numberOfLines={1}>
+            <Text style={[styles.projectMeta, { color: colors.textPrimary }]} numberOfLines={1}>
               {grades.length ? grades.join(' · ') : item.climbs.map(presetClimbTitle).join(' · ')}
             </Text>
           </View>
           <Text style={[styles.chevron, { color: colors.textMuted }]}>›</Text>
         </TouchableOpacity>
-      </SwipeableProjectCard>
+      </SwipeToDelete>
     );
   }
 
@@ -179,48 +197,57 @@ export default function ProjectsScreen() {
     ]);
   }
 
-  function renderCurrentProject({ item }: { item: Climb }) {
+  function handleReorder(next: Climb[]) {
+    setProjects(next);
+    saveProjectOrder(next.map(p => p.id));
+  }
+
+  function renderCurrentProject(item: Climb, drag: DragControls) {
     const typeInfo = CLIMB_TYPES.find(t => t.id === item.type);
     const daysAgo = Math.floor((Date.now() - new Date(item.date).getTime()) / 86400000);
     const worked = (workDays[item.projectId!] || []).length;
 
     return (
-      <SwipeableProjectCard
+      <SwipeToDelete
+        radius={16}
+        disabled={drag.active}
         onDelete={() => handleDelete(item.id)}
-        onSend={() => markAsSent(item)}
+        rightAction={{ label: 'Sent', color: colors.accentGreen, onPress: () => markAsSent(item) }}
       >
         <TouchableOpacity
-          style={[styles.projectCard, { backgroundColor: colors.bgCard, borderColor: colors.border, borderLeftColor: colors.accent }]}
+          style={[styles.projectCard, { backgroundColor: colors.bgCard }]}
           onPress={() => {
             const np = namedProjects.find(p => p.id === item.projectId);
             if (np) setDetailProject(np);
           }}
+          onLongPress={drag.startDrag}
+          onPressOut={drag.endPress}
+          delayLongPress={300}
           activeOpacity={0.75}
         >
           <View style={styles.projectLeft}>
-            <GradeBadge grade={item.grade} outcome={item.outcome} />
-            <Text style={[styles.projectType, { color: colors.textMuted }]}>{typeInfo?.label}</Text>
+            <GradeBadge solid grade={item.grade} outcome={item.outcome} />
           </View>
           <View style={styles.projectCenter}>
             <View style={styles.projectNameRow}>
               {item.holdColor ? <HoldColorDot colorId={item.holdColor} /> : null}
               {(item.projectName || item.routeName)
-                ? <Text style={[styles.projectName, { color: colors.textPrimary, fontFamily: FONTS.family.semibold, flexShrink: 1 }]} numberOfLines={1}>{item.projectName || item.routeName}</Text>
+                ? <Text style={[styles.projectName, { color: colors.textPrimary, fontFamily: FONTS.family.bold, flexShrink: 1 }]} numberOfLines={1}>{item.projectName || item.routeName}</Text>
                 : <Text style={[styles.projectNameEmpty, { color: colors.textMuted }]}>Unnamed project</Text>
               }
             </View>
-            <Text style={[styles.projectAge, { color: colors.textMuted }]}>
-              {daysAgo === 0 ? 'Today' : daysAgo === 1 ? 'Yesterday' : `${daysAgo}d ago`}
+            <Text style={[styles.projectAge, { color: colors.textSecondary }]}>
+              {typeInfo ? `${typeInfo.label} · ` : ''}{daysAgo === 0 ? 'Today' : daysAgo === 1 ? 'Yesterday' : `${daysAgo}d ago`}
             </Text>
             {item.projectId && (
-              <Text style={[styles.projectMeta, { color: colors.accent }]}>
+              <Text style={[styles.projectMeta, { color: colors.textPrimary }]}>
                 {worked} {worked === 1 ? 'day' : 'days'} worked
               </Text>
             )}
           </View>
           <Text style={[styles.chevron, { color: colors.textMuted }]}>›</Text>
         </TouchableOpacity>
-      </SwipeableProjectCard>
+      </SwipeToDelete>
     );
   }
 
@@ -230,14 +257,13 @@ export default function ProjectsScreen() {
     const firstDay = item.workDays.length > 0 ? format(parseISO(item.workDays.sort()[0]), 'MMM d') : null;
 
     return (
-      <SwipeableProjectCard
+      <SwipeToDelete
+        radius={16}
         onDelete={() => handleDelete(item.projectId)}
-        onSend={() => markAsUnsent(item.projectId)}
-        sendLabel="Project"
-        sendColor={colors.accent}
+        rightAction={{ label: 'Project', color: colors.accent, onPress: () => markAsUnsent(item.projectId) }}
       >
       <TouchableOpacity
-        style={[styles.projectCard, styles.pastCard, { backgroundColor: colors.bgCard, borderColor: colors.border, borderLeftColor: colors.accentGreen }]}
+        style={[styles.projectCard, { backgroundColor: colors.bgCard }]}
         onPress={() => setDetailProject(
           namedProjects.find(p => p.id === item.projectId)
           // Past projects are built from climbs, so one may have no saved project record
@@ -246,26 +272,25 @@ export default function ProjectsScreen() {
         activeOpacity={0.75}
       >
         <View style={styles.projectLeft}>
-          <GradeBadge grade={item.grade} outcome="send" />
-          <Text style={[styles.projectType, { color: colors.textMuted }]}>{typeInfo?.label}</Text>
+          <GradeBadge solid grade={item.grade} outcome="send" />
         </View>
         <View style={styles.projectCenter}>
           {item.projectName
-            ? <Text style={[styles.projectName, { color: colors.textPrimary, fontFamily: FONTS.family.semibold }]} numberOfLines={1}>{item.projectName}</Text>
+            ? <Text style={[styles.projectName, { color: colors.textPrimary, fontFamily: FONTS.family.bold }]} numberOfLines={1}>{item.projectName}</Text>
             : <Text style={[styles.projectNameEmpty, { color: colors.textMuted }]}>Unnamed</Text>
           }
-          {sentDay && <Text style={[styles.projectAge, { color: colors.accentGreen }]}>Sent {sentDay}</Text>}
-          <Text style={[styles.projectMeta, { color: colors.accent }]}>
+          <Text style={[styles.projectAge, { color: colors.textSecondary }]}>{[typeInfo?.label, sentDay && `Sent ${sentDay}`].filter(Boolean).join(' · ')}</Text>
+          <Text style={[styles.projectMeta, { color: colors.textPrimary }]}>
             {item.totalSessions} {item.totalSessions === 1 ? 'session' : 'sessions'}
             {firstDay ? ` · from ${firstDay}` : ''}
           </Text>
         </View>
-        <View style={[styles.sentBadge, { backgroundColor: colors.accentGreenSoft, borderColor: colors.accentGreen }]}>
-          <Text style={[styles.sentBadgeTxt, { color: colors.accentGreen, fontFamily: FONTS.family.bold }]}>Sent</Text>
+        <View style={[styles.sentBadge, { backgroundColor: colors.accentGreen }]}>
+          <Text style={[styles.sentBadgeTxt, { color: '#fff', fontFamily: FONTS.family.semibold }]}>Sent</Text>
         </View>
         <Text style={[styles.chevron, { color: colors.textMuted }]}>›</Text>
       </TouchableOpacity>
-      </SwipeableProjectCard>
+      </SwipeToDelete>
     );
   }
 
@@ -279,13 +304,13 @@ export default function ProjectsScreen() {
             return (
               <TouchableOpacity
                 key={id}
-                style={[styles.segmentBtn, selected && [styles.segmentBtnOn, { backgroundColor: colors.bgCard }]]}
+                style={[styles.segmentBtn, selected && { backgroundColor: colors.accent }]}
                 onPress={() => { setShowingPresets(id === 'presets'); setShowingPast(false); }}
                 accessibilityRole="tab"
                 accessibilityState={{ selected }}
                 activeOpacity={0.8}
               >
-                <Text style={[styles.segmentTxt, { color: selected ? colors.textPrimary : colors.textMuted, fontFamily: selected ? FONTS.family.semibold : FONTS.family.medium }]}>{label}</Text>
+                <Text style={[styles.segmentTxt, { color: selected ? '#fff' : colors.textSecondary }]}>{label}</Text>
               </TouchableOpacity>
             );
           })}
@@ -294,33 +319,33 @@ export default function ProjectsScreen() {
         <View style={{ flexDirection: 'row', gap: SPACING.sm }}>
           {showingPresets ? (
             <TouchableOpacity
-              style={[styles.topBtn, styles.topBtnCompact, { borderColor: colors.accent, backgroundColor: colors.accentSoft }]}
+              style={[styles.topBtn, { backgroundColor: colors.accent }]}
               onPress={() => { setEditingPreset(undefined); setPresetEditorVisible(true); }}
               accessibilityLabel="New preset"
             >
-              <Text style={[styles.topBtnTxt, { color: colors.accent, fontFamily: FONTS.family.semibold }]}>+ New</Text>
+              <Text style={[styles.topBtnTxt, { color: '#fff' }]}>+ New</Text>
             </TouchableOpacity>
           ) : showingPast ? (
             <TouchableOpacity
-              style={[styles.topBtn, styles.topBtnCompact, { borderColor: colors.accent }]}
+              style={[styles.topBtn, { backgroundColor: colors.bgElevated }]}
               onPress={() => setShowingPast(false)}
             >
-              <Text style={[styles.topBtnTxt, { color: colors.accent, fontFamily: FONTS.family.medium }]}>← Current</Text>
+              <Text style={[styles.topBtnTxt, { color: colors.textPrimary }]}>← Current</Text>
             </TouchableOpacity>
           ) : (
             <>
               <TouchableOpacity
-                style={[styles.topBtn, styles.topBtnCompact, { borderColor: colors.border }]}
+                style={[styles.topBtn, { backgroundColor: colors.bgElevated }]}
                 onPress={() => setShowingPast(true)}
               >
-                <Text style={[styles.topBtnTxt, { color: colors.textSecondary, fontFamily: FONTS.family.medium }]}>Past</Text>
+                <Text style={[styles.topBtnTxt, { color: colors.textPrimary }]}>Past</Text>
               </TouchableOpacity>
               <TouchableOpacity
-                style={[styles.topBtn, styles.topBtnCompact, { borderColor: colors.accent, backgroundColor: colors.accentSoft }]}
+                style={[styles.topBtn, { backgroundColor: colors.accent }]}
                 onPress={() => setAddModalVisible(true)}
                 accessibilityLabel="Add project"
               >
-                <Text style={[styles.topBtnTxt, { color: colors.accent, fontFamily: FONTS.family.semibold }]}>+ Add</Text>
+                <Text style={[styles.topBtnTxt, { color: '#fff' }]}>+ Add</Text>
               </TouchableOpacity>
             </>
           )}
@@ -348,15 +373,34 @@ export default function ProjectsScreen() {
           }
         />
       ) : (
-        <FlatList
-          data={projects}
-          keyExtractor={item => item.id}
-          renderItem={renderCurrentProject}
-          contentContainerStyle={[styles.list, { paddingBottom: tabBarSpace }]}
-          ListEmptyComponent={
-            <EmptyState icon="" title="No active projects" subtitle={'Use \"+ Add Project\" to track a climb you want to work on'} />
-          }
-        />
+        <View ref={listWrapRef} style={{ flex: 1 }}>
+          <ScrollView
+            ref={listRef}
+            scrollEnabled={!dragging}
+            onScroll={e => { listY.current = e.nativeEvent.contentOffset.y; }}
+            scrollEventThrottle={16}
+            onContentSizeChange={(_, h) => { listContentH.current = h; }}
+            onLayout={e => { listViewH.current = e.nativeEvent.layout.height; }}
+            contentContainerStyle={[styles.list, { paddingBottom: tabBarSpace }]}
+          >
+            {projects.length === 0 ? (
+              <EmptyState icon="" title="No active projects" subtitle={'Tap "+ Add" to track a climb you want to work on'} />
+            ) : (
+              <ReorderList
+                items={projects}
+                keyOf={p => p.id}
+                renderItem={renderCurrentProject}
+                onReorder={handleReorder}
+                onDragStart={() => {
+                  listWrapRef.current?.measureInWindow((_x, y) => { listTop.current = y; });
+                  setDragging(true);
+                }}
+                onDragEnd={() => setDragging(false)}
+                autoScroll={autoScroll}
+              />
+            )}
+          </ScrollView>
+        </View>
       )}
 
       <PresetEditorModal
@@ -404,29 +448,28 @@ const styles = StyleSheet.create({
     flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
     paddingHorizontal: SPACING.lg, paddingVertical: SPACING.md, borderBottomWidth: 1,
   },
-  topBtn: { borderRadius: 8, borderWidth: 1, paddingHorizontal: SPACING.lg, paddingVertical: SPACING.sm },
-  topBtnCompact: { paddingHorizontal: SPACING.md },
-  segment: { flexDirection: 'row', borderRadius: 10, padding: 3 },
-  segmentBtn: { paddingHorizontal: SPACING.md, paddingVertical: 6, borderRadius: 8 },
-  segmentBtnOn: { shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.1, shadowRadius: 3, elevation: 2 },
-  segmentTxt: { fontSize: FONTS.sizes.sm },
-  topBtnTxt: { fontSize: FONTS.sizes.sm },
+  topBtn: { borderRadius: 10, paddingHorizontal: SPACING.md, paddingVertical: SPACING.sm },
+  // Same switch as All time / 30 days on Stats
+  segment: { flexDirection: 'row', borderRadius: 999, padding: 3 },
+  segmentBtn: { paddingHorizontal: SPACING.md, paddingVertical: 6, borderRadius: 999 },
+  segmentTxt: { fontSize: FONTS.sizes.sm, fontFamily: FONTS.family.semibold },
+  topBtnTxt: { fontSize: FONTS.sizes.sm, fontFamily: FONTS.family.semibold },
   list: { padding: SPACING.lg },
+  // Same card as the climbs in an opened session
   projectCard: {
-    borderRadius: 12, borderWidth: 1, borderLeftWidth: 3,
-    padding: SPACING.md, marginBottom: SPACING.md,
+    borderRadius: 16, padding: SPACING.lg, marginBottom: SPACING.md,
     flexDirection: 'row', alignItems: 'center', gap: SPACING.md,
+    shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.12, shadowRadius: 6, elevation: 3,
   },
-  pastCard: { opacity: 0.9 },
-  projectLeft: { alignItems: 'center', gap: SPACING.xs },
+  // Fixed width so names line up whatever the grade
+  projectLeft: { width: 72 },
   projectNameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  projectType: { fontSize: FONTS.sizes.xs, marginTop: 4, textAlign: 'center' },
   projectCenter: { flex: 1 },
-  projectName: { fontSize: FONTS.sizes.md, marginBottom: 2 },
+  projectName: { fontSize: FONTS.sizes.lg, letterSpacing: -0.3, marginBottom: 2 },
   projectNameEmpty: { fontSize: FONTS.sizes.md, fontStyle: 'italic', marginBottom: 2 },
-  projectAge: { fontSize: FONTS.sizes.xs, marginBottom: 2 },
-  projectMeta: { fontSize: FONTS.sizes.xs },
+  projectAge: { fontSize: FONTS.sizes.sm, marginBottom: 2 },
+  projectMeta: { fontSize: FONTS.sizes.sm },
   chevron: { fontSize: 22 },
-  sentBadge: { borderRadius: 8, borderWidth: 1, paddingHorizontal: SPACING.md, paddingVertical: SPACING.sm },
-  sentBadgeTxt: { fontSize: FONTS.sizes.sm },
+  sentBadge: { borderRadius: 6, paddingHorizontal: SPACING.sm, paddingVertical: 3 },
+  sentBadgeTxt: { fontSize: FONTS.sizes.xs, letterSpacing: 0.5 },
 });

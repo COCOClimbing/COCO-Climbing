@@ -9,7 +9,7 @@ import { useTabBarSpace } from './BottomTabBar';
 import { FONTS, SPACING, CLIMB_TYPES, HOLD_COLORS, Climb, HoldColorId } from '../utils/theme';
 import { getAllClimbs, getAllSessions, NamedProject } from '../utils/storage';
 import { getProjectPhotos } from '../utils/gallery';
-import { GradeBadge, HoldColorDot } from './UI';
+import { GradeBadge, HoldColorDot, OutcomeBadge } from './UI';
 import { NaturalPhoto } from './SessionCard';
 import PhotoViewer, { usePhotoOrigins } from './PhotoViewer';
 import { TabSwipeGuard } from '../utils/useTabSwipe';
@@ -24,24 +24,6 @@ interface Props {
   // Runs once the page has fully slid away — open the edit form from here
   // (see ClimbDetailModal's onClosed).
   onClosed?: () => void;
-}
-
-const OUTCOME_LABELS: Record<string, string> = {
-  send: 'Send',
-  flash: 'Flash',
-  attempt: 'Attempt',
-  project: 'Attempt',
-};
-
-function outcomeColors(outcome: string, colors: any): { bg: string; text: string } {
-  const map: Record<string, { bg: string; text: string }> = {
-    send:    { bg: colors.accentGreen + '20', text: colors.accentGreen },
-    flash:   { bg: colors.accentGold  + '20', text: colors.accentGold  },
-    attempt: { bg: colors.accentBlue  + '20', text: colors.accentBlue  },
-    hang:    { bg: '#9B5DE520',               text: '#9B5DE5'          },
-    project: { bg: colors.accent      + '20', text: colors.accent      },
-  };
-  return map[outcome] ?? map.attempt;
 }
 
 interface ClimbEntry {
@@ -128,6 +110,8 @@ export default function ProjectDetailModal({ visible, project: projectProp, refr
   if (!project) return null;
 
   const typeInfo = CLIMB_TYPES.find(t => t.id === project.type);
+  // Green once sent, as in the Past list
+  const sent = entries.some(e => e.climb.outcome === 'send' || e.climb.outcome === 'flash');
   const uniqueDays = [...new Set(entries.map(e => e.sessionDate))];
 
   return (
@@ -139,17 +123,17 @@ export default function ProjectDetailModal({ visible, project: projectProp, refr
       headerRight={
         <TouchableOpacity
           onPress={onEdit}
-          style={[ss.editPill, { backgroundColor: colors.accentSoft, borderColor: colors.accent }]}
+          style={[ss.editPill, { backgroundColor: colors.accent }]}
           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
         >
-          <Text style={[ss.editPillTxt, { color: colors.accent, fontFamily: FONTS.family.semibold }]}>Edit</Text>
+          <Text style={[ss.editPillTxt, { color: '#fff', fontFamily: FONTS.family.semibold }]}>Edit</Text>
         </TouchableOpacity>
       }
     >
         {/* Project summary */}
-        <View style={[ss.summary, { backgroundColor: colors.bgCard, borderBottomColor: colors.border }]}>
+        <View style={[ss.summary, { borderBottomColor: colors.border }]}>
           <View style={ss.summaryRow}>
-            <GradeBadge grade={project.grade} outcome="project" />
+            <GradeBadge solid grade={project.grade} outcome={sent ? 'send' : 'project'} />
             <View style={ss.summaryInfo}>
               <View style={ss.summaryTypeRow}>
                 <Text style={[ss.summaryType, { color: colors.textSecondary, fontFamily: FONTS.family.medium }]}>
@@ -165,7 +149,7 @@ export default function ProjectDetailModal({ visible, project: projectProp, refr
                   </>
                 ) : null}
               </View>
-              <Text style={[ss.summaryDays, { color: colors.accent, fontFamily: FONTS.family.semibold }]}>
+              <Text style={[ss.summaryDays, { color: colors.textPrimary, fontFamily: FONTS.family.bold }]}>
                 {uniqueDays.length} {uniqueDays.length === 1 ? 'day' : 'days'} worked
                 {'  ·  '}
                 {entries.length} {entries.length === 1 ? 'log' : 'logs'}
@@ -177,8 +161,8 @@ export default function ProjectDetailModal({ visible, project: projectProp, refr
         {/* Photos, then climb log entries */}
         <ScrollView ref={scrollRef} contentContainerStyle={ss.scrollContent} showsVerticalScrollIndicator={false}>
           {photos && photos.projectId === project.id && photos.uris.length > 0 && (
-            <View style={[ss.photos, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
-              <Text style={[ss.photosLabel, { color: colors.textMuted, fontFamily: FONTS.family.regular }]}>MEDIA</Text>
+            <View style={[ss.photos, { borderBottomColor: colors.border }]}>
+              <Text style={[ss.sectionTitle, { color: colors.textPrimary }]}>Media</Text>
               <TabSwipeGuard>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={ss.photoStrip}>
                   {photos.uris.map((uri, index) => (
@@ -203,8 +187,9 @@ export default function ProjectDetailModal({ visible, project: projectProp, refr
               </Text>
             </View>
           ) : (
-            entries.map(({ climb, sessionDate }) => {
-              const outcomeColor = outcomeColors(climb.outcome, colors);
+            <>
+            <Text style={[ss.sectionTitle, { color: colors.textPrimary }]}>Logs</Text>
+            {entries.map(({ climb, sessionDate }) => {
               const dateLabel = (() => {
                 try { return format(parseISO(sessionDate), 'MMM d, yyyy'); }
                 catch { return sessionDate; }
@@ -217,22 +202,19 @@ export default function ProjectDetailModal({ visible, project: projectProp, refr
               return (
                 <View
                   key={climb.id}
-                  style={[ss.entryCard, { backgroundColor: colors.bgCard, borderColor: colors.border, borderLeftColor: colors.accent }]}
+                  style={[ss.entryCard, { backgroundColor: colors.bgCard }]}
                 >
                   <View style={ss.entryTop}>
-                    <Text style={[ss.entryDate, { color: colors.textMuted, fontFamily: FONTS.family.regular }]}>
+                    <Text style={[ss.entryDate, { color: colors.textPrimary, fontFamily: FONTS.family.bold }]}>
                       {dateLabel}
                     </Text>
-                    <View style={[ss.outcomePill, { backgroundColor: outcomeColor.bg }]}>
-                      <Text style={[ss.outcomeTxt, { color: outcomeColor.text, fontFamily: FONTS.family.semibold }]}>
-                        {OUTCOME_LABELS[climb.outcome] ?? climb.outcome}
-                      </Text>
-                    </View>
                     {count > 0 && (
-                      <Text style={[ss.attempts, { color: colors.textMuted, fontFamily: FONTS.family.regular }]}>
+                      <Text style={[ss.attempts, { color: colors.textSecondary, fontFamily: FONTS.family.regular }]}>
                         {count} {unit}
                       </Text>
                     )}
+                    {/* Older logs can say 'project'; those were attempts */}
+                    <OutcomeBadge solid outcome={climb.outcome === 'project' ? 'attempt' : climb.outcome} />
                   </View>
                   {climb.notes ? (
                     <Text style={[ss.notes, { color: colors.textPrimary, fontFamily: FONTS.family.regular }]}>
@@ -245,7 +227,8 @@ export default function ProjectDetailModal({ visible, project: projectProp, refr
                   )}
                 </View>
               );
-            })
+            })}
+            </>
           )}
           <View style={{ height: tabBarSpace }} />
         </ScrollView>
@@ -257,10 +240,7 @@ export default function ProjectDetailModal({ visible, project: projectProp, refr
 }
 
 const ss = StyleSheet.create({
-  editPill: {
-    borderRadius: 7, borderWidth: 1,
-    paddingHorizontal: SPACING.md, paddingVertical: SPACING.xs,
-  },
+  editPill: { borderRadius: 10, paddingHorizontal: SPACING.md, paddingVertical: SPACING.sm },
   editPillTxt: { fontSize: FONTS.sizes.sm },
   summary: {
     paddingHorizontal: SPACING.lg, paddingVertical: SPACING.md, borderBottomWidth: 1,
@@ -271,24 +251,21 @@ const ss = StyleSheet.create({
   summaryTypeRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   summaryDays: { fontSize: FONTS.sizes.sm },
   scrollContent: { padding: SPACING.lg },
-  photos: { borderRadius: 12, borderWidth: 1, padding: SPACING.lg, marginBottom: SPACING.md },
-  photosLabel: { fontSize: FONTS.sizes.xs, letterSpacing: 1.5, marginBottom: SPACING.sm },
+  photos: { paddingBottom: SPACING.lg, marginBottom: SPACING.lg, borderBottomWidth: 1 },
+  sectionTitle: { fontSize: FONTS.sizes.lg, fontFamily: FONTS.family.bold, letterSpacing: -0.3, marginBottom: SPACING.md },
   photoStrip: { gap: SPACING.sm },
   empty: { alignItems: 'center', paddingTop: 60, paddingHorizontal: SPACING.xl },
   emptyTitle: { fontSize: FONTS.sizes.md, marginBottom: SPACING.sm, textAlign: 'center' },
   emptySubtitle: { fontSize: FONTS.sizes.sm, textAlign: 'center', lineHeight: 20 },
+  // Same card as the climbs in an opened session
   entryCard: {
-    borderRadius: 12, borderWidth: 1, borderLeftWidth: 3,
-    padding: SPACING.md, marginBottom: SPACING.md,
+    borderRadius: 16, padding: SPACING.lg, marginBottom: SPACING.md,
+    shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.12, shadowRadius: 6, elevation: 3,
   },
   entryTop: {
     flexDirection: 'row', alignItems: 'center', gap: SPACING.sm, marginBottom: SPACING.sm,
   },
-  entryDate: { fontSize: FONTS.sizes.xs, flex: 1 },
-  outcomePill: {
-    borderRadius: 6, paddingHorizontal: SPACING.sm, paddingVertical: 2,
-  },
-  outcomeTxt: { fontSize: FONTS.sizes.xs },
+  entryDate: { fontSize: FONTS.sizes.md, flex: 1 },
   attempts: { fontSize: FONTS.sizes.xs },
   notes: { fontSize: FONTS.sizes.sm, lineHeight: 20 },
   noNotes: { fontSize: FONTS.sizes.sm, fontStyle: 'italic' },

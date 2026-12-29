@@ -214,9 +214,9 @@ export default function AddProjectModal({ visible, onClose, onSaved, existingPro
           <View ref={scrollWrapRef} style={{ flex: 1 }}>
           <ScrollView ref={scrollRef} style={{ flex: 1 }} contentContainerStyle={ss.content} keyboardShouldPersistTaps="handled"
             onScroll={e => { offsetRef.current = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={32}>
-            <Text style={[ss.label, { color: colors.textMuted }]}>PROJECT NAME</Text>
+            <Text style={[ss.label, { color: colors.textPrimary }]}>Name</Text>
             <TextInput
-              style={[ss.input, { backgroundColor: colors.bgCard, borderColor: colors.accent, color: colors.textPrimary, fontFamily: FONTS.family.regular }]}
+              style={[ss.input, { backgroundColor: colors.bgElevated, color: colors.textPrimary, fontFamily: FONTS.family.regular }]}
               placeholder="Name your project..."
               placeholderTextColor={colors.textMuted}
               value={name}
@@ -224,19 +224,21 @@ export default function AddProjectModal({ visible, onClose, onSaved, existingPro
               // Only jump to the keyboard for a new project, not when editing
               autoFocus={!isEditing}
             />
+            <Divider />
 
-            <Text style={[ss.label, { color: colors.textMuted }]}>ENVIRONMENT</Text>
+            <Text style={[ss.label, { color: colors.textPrimary }]}>Environment</Text>
             <View style={ss.row}>
               {ENVIRONMENTS.map(env => (
-                <Pill key={env.id} label={env.label} selected={environment === env.id}
+                <Pill solid key={env.id} label={env.label} selected={environment === env.id}
                   onPress={() => setEnvironment(env.id)} />
               ))}
             </View>
+            <Divider />
 
-            <Text style={[ss.label, { color: colors.textMuted }]}>TYPE</Text>
+            <Text style={[ss.label, { color: colors.textPrimary }]}>Type</Text>
             <View style={ss.row}>
               {CLIMBING_TYPES.map(ct => (
-                <Pill key={ct.id} label={ct.label} selected={climbType === ct.id}
+                <Pill solid key={ct.id} label={ct.label} selected={climbType === ct.id} color={ct.color}
                   onPress={() => {
                     setClimbType(ct.id);
                     if (ct.id === 'boulder' || ct.id === 'board') {
@@ -254,7 +256,7 @@ export default function AddProjectModal({ visible, onClose, onSaved, existingPro
             </View>
             <Divider />
 
-            <Text style={[ss.label, { color: colors.textMuted }]}>GRADE</Text>
+            <Text style={[ss.label, { color: colors.textPrimary }]}>Grade</Text>
             <GradePicker
               gradeSystem={gradeSystem}
               selected={grade}
@@ -262,13 +264,14 @@ export default function AddProjectModal({ visible, onClose, onSaved, existingPro
               onChange={setGrade}
               isBoulder={climbType === 'boulder' || climbType === 'board'}
               allowCustom={false}
+              solidColor={CLIMB_TYPES.find(t => t.id === climbType)?.color ?? colors.accent}
             />
             <Divider />
 
-            <Text style={[ss.label, { color: colors.textMuted }]}>STYLE (optional)</Text>
+            <Text style={[ss.label, { color: colors.textPrimary }]}>Style</Text>
             <View style={ss.row}>
               {CLIMB_STYLES.map(s => (
-                <Pill key={s.id} label={s.label} selected={selectedStyles.includes(s.id as StyleId)}
+                <Pill solid key={s.id} label={s.label} selected={selectedStyles.includes(s.id as StyleId)}
                   onPress={() => toggleStyle(s.id as StyleId)}
                 />
               ))}
@@ -276,7 +279,7 @@ export default function AddProjectModal({ visible, onClose, onSaved, existingPro
             {environment === 'indoor' && (<>
             <Divider />
 
-            <Text style={[ss.label, { color: colors.textMuted }]}>HOLD COLOR (optional)</Text>
+            <Text style={[ss.label, { color: colors.textPrimary }]}>Hold color</Text>
             <View style={ss.row}>
               {HOLD_COLORS.map(c => {
                 const selected = holdColor === c.id;
@@ -297,10 +300,10 @@ export default function AddProjectModal({ visible, onClose, onSaved, existingPro
             </>)}
             <Divider />
 
-            <Text style={[ss.label, { color: colors.textMuted }]}>LOCATION (optional)</Text>
+            <Text style={[ss.label, { color: colors.textPrimary }]}>Location</Text>
             <TextInput
-              style={[ss.input, { backgroundColor: colors.bgCard, borderColor: colors.border, color: colors.textPrimary, fontFamily: FONTS.family.regular }]}
-              placeholder="Crag / gym name..."
+              style={[ss.input, { backgroundColor: colors.bgElevated, color: colors.textPrimary, fontFamily: FONTS.family.regular }]}
+              placeholder="Crag or gym (optional)"
               placeholderTextColor={colors.textMuted}
               value={location}
               onChangeText={setLocation}
@@ -308,10 +311,11 @@ export default function AddProjectModal({ visible, onClose, onSaved, existingPro
               onBlur={() => { focusedRef.current = null; }}
               onLayout={e => { locationYRef.current = e.nativeEvent.layout.y + e.nativeEvent.layout.height; }}
             />
+            <Divider />
 
-            <Text style={[ss.label, { color: colors.textMuted }]}>NOTES (optional)</Text>
+            <Text style={[ss.label, { color: colors.textPrimary }]}>Notes</Text>
             <TextInput
-              style={[ss.input, ss.inputMulti, { backgroundColor: colors.bgCard, borderColor: colors.border, color: colors.textPrimary, fontFamily: FONTS.family.regular }]}
+              style={[ss.input, ss.inputMulti, { backgroundColor: colors.bgElevated, color: colors.textPrimary, fontFamily: FONTS.family.regular }]}
               placeholder="Beta, description, why you want to try it..."
               placeholderTextColor={colors.textMuted}
               value={notes}
@@ -322,7 +326,8 @@ export default function AddProjectModal({ visible, onClose, onSaved, existingPro
               onBlur={() => { focusedRef.current = null; }}
               onLayout={e => { notesYRef.current = e.nativeEvent.layout.y + e.nativeEvent.layout.height; }}
             />
-            <Text style={[ss.label, { color: colors.textMuted }]}>MEDIA (optional)</Text>
+            <Divider />
+            <Text style={[ss.label, { color: colors.textPrimary }]}>Media</Text>
             {mediaItems.length > 0 ? (
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: SPACING.md }}>
                 {mediaItems.map((item, index) => (
@@ -378,10 +383,10 @@ const ss = StyleSheet.create({
   },
   title: { fontSize: FONTS.sizes.lg },
   content: { padding: SPACING.lg },
-  label: { fontSize: FONTS.sizes.xs, letterSpacing: 1.5, marginBottom: SPACING.md },
-  row: { flexDirection: 'row', flexWrap: 'wrap', marginBottom: SPACING.md },
+  label: { fontSize: FONTS.sizes.lg, fontFamily: FONTS.family.bold, letterSpacing: -0.3, marginBottom: SPACING.md },
+  row: { flexDirection: 'row', flexWrap: 'wrap' },
   swatchWrap: { borderWidth: 3, borderRadius: 24, padding: 2, marginRight: SPACING.xs, marginBottom: SPACING.xs },
-  input: { borderRadius: 10, borderWidth: 1, fontSize: FONTS.sizes.md, padding: SPACING.md, marginBottom: SPACING.lg },
+  input: { borderRadius: 10, fontSize: FONTS.sizes.md, padding: SPACING.md },
   inputMulti: { height: 80, textAlignVertical: 'top' },
   mediaBtn: { borderRadius: 10, borderWidth: 1, borderStyle: 'dashed', padding: SPACING.xl, alignItems: 'center', marginBottom: SPACING.md },
   mediaBtnText: { fontSize: FONTS.sizes.md },

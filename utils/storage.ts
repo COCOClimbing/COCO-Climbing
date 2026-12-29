@@ -660,6 +660,22 @@ export async function deleteNamedProject(id: string): Promise<void> {
   }
 }
 
+// Project ids in the order you dragged them into. Kept on this phone only (the
+// projects table has no column for it), and cleared on sign-out.
+const PROJECT_ORDER_KEY = 'coco_project_order';
+
+export async function getProjectOrder(): Promise<string[]> {
+  try {
+    const raw = await AsyncStorage.getItem(PROJECT_ORDER_KEY);
+    const ids = raw ? JSON.parse(raw) : [];
+    return Array.isArray(ids) ? ids : [];
+  } catch { return []; }
+}
+
+export async function saveProjectOrder(ids: string[]): Promise<void> {
+  try { await AsyncStorage.setItem(PROJECT_ORDER_KEY, JSON.stringify(ids)); } catch {}
+}
+
 // ─── Last Used Grade System Per Type ─────────────────────────────────────────
 
 const GRADE_SYSTEM_KEY = 'coco_grade_system';
