@@ -37,7 +37,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNav } from '../utils/NavigationContext';
 import { useAuth } from '../utils/AuthContext';
 import { FONTS, SPACING, CLIMB_TYPES, getGradeDifficulty, convertGrade } from '../utils/theme';
-import { gradeScore, topScoresAverage, CHART_STYLES, ChartStyle, ChartStyleSeries, chartStyleOf, chartStyleCounts, chartStylesWithData } from '../utils/gradeUtils';
+import { gradeScore, isCustomGrade, topScoresAverage, CHART_STYLES, ChartStyle, ChartStyleSeries, chartStyleOf, chartStyleCounts, chartStylesWithData } from '../utils/gradeUtils';
 import GradeChart, { GradePoint } from '../components/GradeChart';
 import { Ionicons } from '@expo/vector-icons';
 import { getAllSessions, getAllClimbs, getActiveSessionId, getPreferredDisplayGrades, setFeedRefreshCallback } from '../utils/storage';
@@ -52,7 +52,6 @@ import ActivityCard from '../components/ActivityCard';
 import { sessionTypeSummary, stackTypeLabel } from '../components/share/shareStats';
 import TypeStatText from '../components/TypeStatText';
 import UpdateBanner from '../components/UpdateBanner';
-import ProfileTotals from '../components/stats/ProfileTotals';
 import HardestText from '../components/HardestText';
 import { formatRelativeDate } from '../utils/formatRelativeDate';
 import { format } from 'date-fns';
@@ -591,7 +590,28 @@ function FriendDetailView({
     return convertGrade(grade, fromSystem, preferred);
   }
 
+  // Hardest sends by climb type
+  const GRADED_TYPES = [
+    { id: 'boulder', label: 'Boulder' },
+    { id: 'top_rope', label: 'Top Rope' },
+    { id: 'sport', label: 'Sport' },
+    { id: 'trad', label: 'Trad' },
+    { id: 'board', label: 'Board' },
+  ];
   const allSends = countedClimbs.filter(c => (c.outcome === 'send' || c.outcome === 'flash') && !isTrainingClimb(c));
+  const hardestByType = GRADED_TYPES.map(({ id, label }) => {
+    const typeSends = allSends.filter(c => c.type === id && c.grade && c.grade_system && !isCustomGrade(c.grade_system));
+    if (typeSends.length === 0) return { label, grade: null };
+    // In the viewer's preferred system, like the chart
+    const sys = id === 'boulder' || id === 'board' ? preferredBoulder : preferredRope;
+    const best = [...typeSends].sort((a, b) => {
+      const da = getGradeDifficulty(a.grade, a.grade_system);
+      const db = getGradeDifficulty(b.grade, b.grade_system);
+      return db - da;
+    })[0];
+    return { label, grade: convertGrade(best.grade, best.grade_system, sys) };
+  });
+
   // Avg of each session's 3 hardest sends (every session), one series per
   // climb type, as on your own profile.
   const styleCounts = chartStyleCounts(allSends.map(c => ({ type: c.type, system: c.grade_system })));
@@ -785,11 +805,32 @@ function FriendDetailView({
               </>
             )}
 
-            <ProfileTotals
-              climbs={countedClimbs.reduce((s: number, c: any) => s + climbCount(c), 0)}
-              sends={allSends.length}
-              colors={colors}
-            />
+            {/* ── Hardest Sends ── */}
+            <Text style={[detailStyles.sectionLabel, { color: colors.textPrimary }]}>HARDEST SENDS</Text>
+            <View style={detailStyles.hardestRow}>
+              {hardestByType.map(({ label, grade }) => (
+                <View key={label} style={detailStyles.hardestItem}>
+                  <Text style={[detailStyles.hardestLabel, { color: colors.textMuted }]}>{label}</Text>
+                  <Text style={[detailStyles.hardestGrade, { color: grade ? colors.accent : colors.textMuted }]}>{grade ?? 'N/A'}</Text>
+                </View>
+              ))}
+            </View>
+
+            <View style={[detailStyles.divider, { backgroundColor: colors.border }]} />
+
+            {/* ── Totals ── */}
+            <Text style={[detailStyles.sectionLabel, { color: colors.textPrimary }]}>TOTALS</Text>
+            <View style={detailStyles.hardestRow}>
+              {[
+                { label: 'Climbs', value: String(countedClimbs.reduce((s: number, c: any) => s + climbCount(c), 0)) },
+                { label: 'Sends', value: String(allSends.length) },
+              ].map(item => (
+                <View key={item.label} style={detailStyles.hardestItem}>
+                  <Text style={[detailStyles.hardestLabel, { color: colors.textMuted }]}>{item.label}</Text>
+                  <Text style={[detailStyles.hardestGrade, { color: colors.textPrimary }]}>{item.value}</Text>
+                </View>
+              ))}
+            </View>
           </View>
           ) : (
           <View style={[detailStyles.statsWrapper, { marginTop: SPACING.lg }]}>
@@ -995,6 +1036,12 @@ const detailStyles = StyleSheet.create({
   monthItem: { alignItems: 'flex-start' },
   monthValue: { fontSize: FONTS.sizes.xl, fontFamily: FONTS.family.bold },
   monthLabel: { fontSize: FONTS.sizes.xs, fontFamily: FONTS.family.regular, marginBottom: 2 },
+
+  // Hardest / Totals
+  hardestRow: { flexDirection: 'column', gap: SPACING.sm, marginBottom: SPACING.lg, alignSelf: 'flex-start', minWidth: 180 },
+  hardestItem: { flexDirection: 'row', alignItems: 'baseline', gap: SPACING.lg },
+  hardestLabel: { fontSize: FONTS.sizes.sm, fontFamily: FONTS.family.regular, width: 96 },
+  hardestGrade: { fontSize: FONTS.sizes.xl, fontFamily: FONTS.family.heavy, letterSpacing: -0.5 },
 
   // Sessions
   emptyText: { fontSize: FONTS.sizes.sm, fontFamily: FONTS.family.regular },
