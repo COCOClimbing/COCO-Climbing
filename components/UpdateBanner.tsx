@@ -62,7 +62,7 @@ const styles = StyleSheet.create({
   banner: { borderRadius: 12, padding: SPACING.md, gap: SPACING.md, marginBottom: SPACING.xl },
   top: { flexDirection: 'row', alignItems: 'flex-start', gap: SPACING.md },
   title: { fontSize: 15, fontFamily: FONTS.family.bold },
-  sub: { fontSize: 13, fontFamily: FONTS.family.regular, marginTop: 2 },
+  sub: { fontSize: 13, fontFamily: FONTS.family.regular, marginTop: 6 },
   button: { borderRadius: 10, paddingVertical: 10, alignItems: 'center' },
   buttonText: { color: '#fff', fontSize: 14, fontFamily: FONTS.family.semibold },
 });
