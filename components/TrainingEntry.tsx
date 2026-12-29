@@ -137,8 +137,8 @@ const styles = StyleSheet.create({
     borderColor: 'transparent', borderRadius: 16,
     shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.12, shadowRadius: 6, elevation: 3,
   },
-  // With solid: no shadow, for session photos outside an entry
-  boxFlat: { shadowOpacity: 0, elevation: 0 },
+  // With solid: no box, just a line above, for session photos outside an entry
+  boxFlat: { shadowOpacity: 0, elevation: 0, borderWidth: 0, borderTopWidth: 1, borderRadius: 0, paddingHorizontal: 0 },
   sectionLabelSolid: { fontSize: FONTS.sizes.lg, fontFamily: FONTS.family.heavy, letterSpacing: -0.5 },
   body: { fontSize: FONTS.sizes.md, fontFamily: FONTS.family.regular, lineHeight: 22 },
   media: { width: 280, height: 240, borderRadius: 8 },
