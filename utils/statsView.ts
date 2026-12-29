@@ -85,3 +85,10 @@ export function lastHeatPage(dates: string[], today = new Date(), count = 6): nu
   const weeks = differenceInCalendarWeeks(parseISO(weekStartOf(today)), parseISO(first), { weekStartsOn: 1 });
   return Math.max(0, Math.floor(weeks / count));
 }
+
+// The Mondays on the streak track, oldest first. The last one is always the
+// week still to earn: this week until something is logged in it, then next week.
+export function streakTrackWeeks(thisWeekLogged: boolean, today = new Date(), count = 6): string[] {
+  const open = addWeeks(parseISO(weekStartOf(today)), thisWeekLogged ? 1 : 0);
+  return Array.from({ length: count }, (_, i) => format(addWeeks(open, i - count + 1), 'yyyy-MM-dd'));
+}

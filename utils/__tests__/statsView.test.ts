@@ -1,4 +1,4 @@
-import { lastDaysStart, gradeWall, progressionRoute, heatWeeks, lastHeatPage, rangeStart } from '../statsView';
+import { lastDaysStart, gradeWall, progressionRoute, heatWeeks, lastHeatPage, rangeStart, streakTrackWeeks } from '../statsView';
 import { Climb } from '../theme';
 
 const climb = (grade: string, outcome: string, gradeSystem = 'v-scale') =>
@@ -54,4 +54,17 @@ it('a rolling year is 365 days including today', () => {
 it('30 days includes today', () => {
   expect(rangeStart('30D', TODAY)).toBe('2026-11-30');
   expect(rangeStart('ALL', TODAY)).toBeNull();
+});
+
+describe('streakTrackWeeks', () => {
+  it('ends on next week once this week is logged', () => {
+    expect(streakTrackWeeks(true, new Date(2026, 11, 29))).toEqual(
+      ['2026-11-30', '2026-12-07', '2026-12-14', '2026-12-21', '2026-12-28', '2027-01-04']);
+  });
+
+  it('ends on this week while it is still empty, Sunday included', () => {
+    const weeks = streakTrackWeeks(false, new Date(2027, 0, 3));
+    expect(weeks).toHaveLength(6);
+    expect(weeks[5]).toBe('2026-12-28');
+  });
 });
