@@ -55,7 +55,7 @@ export default function TrendChart({ points: all, system, width, colors }: {
           <Polyline points={line.join(' ')} fill="none" stroke={colors.accent} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />
           {points.map((p, i) => {
             const last = i === points.length - 1;
-            return <Circle key={p.key} cx={x(i)} cy={y(p.val)} r={last ? 5 : 3} fill={colors.accent} stroke={last ? colors.bgCard : 'none'} strokeWidth={2} />;
+            return <Circle key={p.key} cx={x(i)} cy={y(p.val)} r={last ? 5 : 3} fill={colors.accent} stroke={last ? colors.bg : 'none'} strokeWidth={2} />;
           })}
           <SvgText x={x(0)} y={H - 4} fontSize={10} fill={colors.textSecondary} textAnchor="middle" fontFamily={FONTS.family.regular}>{rangeDateLabel(points[0].date, range)}</SvgText>
           <SvgText x={x(points.length - 1)} y={H - 4} fontSize={10} fill={colors.textSecondary} textAnchor="end" fontFamily={FONTS.family.regular}>{rangeDateLabel(points[points.length - 1].date, range)}</SvgText>

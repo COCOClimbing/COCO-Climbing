@@ -47,8 +47,8 @@ export default function SummitRoute({ route, run, width: W, dark, colors }: {
   const length = 1.15 * pts.slice(1).reduce((s, p, i) => s + Math.hypot(p.x - pts[i].x, p.y - pts[i].y), 0);
 
   const rock = dark
-    ? { sky: '#1A1A1A', glow: colors.accent, far: '#2A2624', face1: '#4A433E', face2: '#211E1C', shade: '#000000', text: '#F0EDE8', sub: '#B5AFA6' }
-    : { sky: '#FFFFFF', glow: '#F2B482', far: '#E3D6CA', face1: '#A08C7C', face2: '#5E5048', shade: '#2E2520', text: '#1A1A18', sub: '#66665E' };
+    ? { sky: colors.bg, glow: colors.accent, far: '#2A2624', face1: '#4A433E', face2: '#211E1C', shade: '#000000', text: '#F0EDE8', sub: '#B5AFA6' }
+    : { sky: colors.bg, glow: '#F2B482', far: '#E3D6CA', face1: '#A08C7C', face2: '#5E5048', shade: '#2E2520', text: '#1A1A18', sub: '#66665E' };
   const x = (f: number) => W * f;
 
   return (
