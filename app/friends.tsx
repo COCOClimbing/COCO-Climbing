@@ -761,7 +761,7 @@ function FriendDetailView({
           <View style={[detailStyles.statsWrapper, { marginBottom: SPACING.sm }]}>
 
             {/* ── This Month ── */}
-            <Text style={[detailStyles.sectionLabel, { color: colors.textPrimary }]}>LAST 30 DAYS</Text>
+            <Text style={[detailStyles.sectionLabel, { color: colors.textPrimary }]}>Last 30 days</Text>
             <View style={detailStyles.monthRow}>
               {[
                 { label: 'Climbs', value: String(monthClimbs.length) },
@@ -794,7 +794,7 @@ function FriendDetailView({
             {showChart && (
               <>
                 <GradeChart
-                  title="TOP 3 SENDS AVG"
+                  title="Top 3 sends avg"
                   titleStyle={detailStyles.sectionLabel}
                   series={chartSeries}
                   counts={styleCounts}
@@ -806,7 +806,7 @@ function FriendDetailView({
             )}
 
             {/* ── Hardest Sends ── */}
-            <Text style={[detailStyles.sectionLabel, { color: colors.textPrimary }]}>HARDEST SENDS</Text>
+            <Text style={[detailStyles.sectionLabel, { color: colors.textPrimary }]}>Hardest sends</Text>
             <View style={detailStyles.hardestRow}>
               {hardestByType.map(({ label, grade }) => (
                 <View key={label} style={detailStyles.hardestItem}>
@@ -819,7 +819,7 @@ function FriendDetailView({
             <View style={[detailStyles.divider, { backgroundColor: colors.border }]} />
 
             {/* ── Totals ── */}
-            <Text style={[detailStyles.sectionLabel, { color: colors.textPrimary }]}>TOTALS</Text>
+            <Text style={[detailStyles.sectionLabel, { color: colors.textPrimary }]}>Totals</Text>
             <View style={detailStyles.hardestRow}>
               {[
                 { label: 'Climbs', value: String(countedClimbs.reduce((s: number, c: any) => s + climbCount(c), 0)) },
@@ -1028,7 +1028,8 @@ const detailStyles = StyleSheet.create({
 
   // Stats wrapper — matches account page padding
   statsWrapper: { marginHorizontal: SPACING.xl, marginBottom: SPACING.xl },
-  sectionLabel: { fontSize: FONTS.sizes.sm, fontFamily: FONTS.family.semibold, letterSpacing: 1, textTransform: 'uppercase', marginBottom: SPACING.sm },
+  // Same as the section titles on Stats
+  sectionLabel: { fontSize: 20, fontFamily: FONTS.family.bold, letterSpacing: -0.3, marginBottom: SPACING.sm },
   divider: { height: StyleSheet.hairlineWidth, marginBottom: SPACING.lg },
 
   // This month
